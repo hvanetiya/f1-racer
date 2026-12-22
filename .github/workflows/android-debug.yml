@@ -1,0 +1,43 @@
+name: Android debug APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.3
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-24.04
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Set up Godot export files
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates ~/.config
+          mv /root/.config/godot ~/.config/godot
+          mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+
+      - name: Export Android debug APK
+        run: |
+          mkdir -p build/android
+          godot --headless --editor --path . --quit
+          godot --headless --path . --export-debug "Android Debug" build/android/f1-racer-debug.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: f1-racer-debug-apk
+          path: build/android/f1-racer-debug.apk
+          if-no-files-found: error
+          retention-days: 14
