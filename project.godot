@@ -8,7 +8,7 @@ config_version=5
 config/name="F1 Racer - Test Track"
 run/main_scene="res://main.tscn"
 run/max_fps=60
-config/features=PackedStringArray("4.3", "GL Compatibility")
+config/features=PackedStringArray("4.3", "Mobile")
 
 [display]
 
@@ -26,11 +26,13 @@ pointing/emulate_mouse_from_touch=false
 
 [physics]
 
-common/physics_interpolation=true
+common/physics_ticks_per_second=60
 
 [rendering]
 
-renderer/rendering_method="gl_compatibility"
-renderer/rendering_method.mobile="gl_compatibility"
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
 textures/vram_compression/import_etc2_astc=true
-environment/defaults/default_clear_color=Color(0.203922, 0.454902, 0.239216, 1)
+scaling_3d/scale.mobile=0.8
+lights_and_shadows/directional_shadow/size=1024
+lights_and_shadows/directional_shadow/size.mobile=1024

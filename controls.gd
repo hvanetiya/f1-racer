@@ -2,8 +2,6 @@ extends Control
 class_name RaceControls
 
 var active_touches: Dictionary = {}
-var _buttons: Dictionary = {}
-var _pressed: Array = []
 var _roll := 0.0
 var _tilt_valid := false
 
@@ -11,20 +9,15 @@ var _tilt_valid := false
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	resized.connect(_layout_buttons)
-	_layout_buttons()
 
 
 func get_steering_input(delta: float) -> float:
-	var tilt := 0.0
-	if OS.has_feature("android"):
-		var gravity := Input.get_gravity()
-		if gravity.is_zero_approx():
-			gravity = Input.get_accelerometer()
-		tilt = _tilt_steering(delta, Input.get_gyroscope().z, gravity)
-	if _pressed.has("right") or _pressed.has("left"):
-		return float(_pressed.has("right")) - float(_pressed.has("left"))
-	return tilt
+	if not OS.has_feature("android"):
+		return 0.0
+	var gravity := Input.get_gravity()
+	if gravity.is_zero_approx():
+		gravity = Input.get_accelerometer()
+	return _tilt_steering(delta, Input.get_gyroscope().z, gravity)
 
 
 func _tilt_steering(delta: float, gyro_z: float, gravity: Vector3) -> float:
@@ -46,11 +39,11 @@ func _tilt_steering(delta: float, gyro_z: float, gravity: Vector3) -> float:
 
 
 func get_throttle_input() -> float:
-	return float(_pressed.has("throttle"))
+	return float(active_touches.find_key("throttle") != null)
 
 
 func get_brake_input() -> float:
-	return float(_pressed.has("brake"))
+	return float(active_touches.find_key("brake") != null)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -71,62 +64,14 @@ func _notification(what: int) -> void:
 	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
 		_tilt_valid = false
 		active_touches.clear()
-		_pressed.clear()
-		queue_redraw()
 
 
 func _update_touch(index: int, point: Vector2, held: bool) -> void:
-	if held:
-		var previous: String = active_touches.get(index, "")
-		if not previous.is_empty() and _buttons[previous].grow(RaceCar.TOUCH_MARGIN).has_point(point):
-			return
-		# Keep the finger ID even in the gap so dragging back works.
-		var action := ""
-		for key in _buttons:
-			if _buttons[key].has_point(point):
-				action = key
-				break
-		active_touches[index] = action
-		if previous == action:
-			return
-	elif not active_touches.erase(index):
+	if not held:
+		active_touches.erase(index)
 		return
-	_pressed = active_touches.values()
-	queue_redraw()
-
-
-func _layout_buttons() -> void:
-	var button_size := Vector2(104.0, 82.0)
-	var margin := 28.0
-	var bottom := size.y - margin - button_size.y
-	_buttons = {
-		"left": Rect2(Vector2(margin, bottom), button_size),
-		"right": Rect2(Vector2(margin + button_size.x + 12.0, bottom), button_size),
-		"brake": Rect2(Vector2(size.x - margin - button_size.x * 2.0 - 12.0, bottom), button_size),
-		"throttle": Rect2(Vector2(size.x - margin - button_size.x, bottom), button_size)
-	}
-	queue_redraw()
-
-
-func _draw() -> void:
-	var labels := {
-		"left": "LEFT",
-		"right": "RIGHT",
-		"brake": "BRAKE",
-		"throttle": "THROTTLE"
-	}
-	for action in _buttons:
-		var rect: Rect2 = _buttons[action]
-		var pressed: bool = _pressed.has(action)
-		var fill_color := Color(0.04, 0.04, 0.05, 0.78 if pressed else 0.48)
-		draw_rect(rect, fill_color, true)
-		draw_rect(rect, Color(0.9, 0.9, 0.9, 0.8), false, 2.0)
-		draw_string(
-			ThemeDB.fallback_font,
-			Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + 7.0),
-			labels[action],
-			HORIZONTAL_ALIGNMENT_CENTER,
-			rect.size.x,
-			18,
-			Color.WHITE
-		)
+	# Keep a held pedal steady if a thumb drifts across the centre line.
+	var offset := point.x - size.x * 0.5
+	if active_touches.has(index) and absf(offset) < RaceCar.TOUCH_MARGIN:
+		return
+	active_touches[index] = "brake" if offset < 0.0 else "throttle"
