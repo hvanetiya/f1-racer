@@ -2,24 +2,30 @@ extends Node3D
 class_name RaceCar
 
 # Track units are metres and seconds. Forces are per unit of car mass.
-const DRIVE := 32.0              # Rear-wheel acceleration.
-const BRAKING := 68.0            # Total requested deceleration.
-const BRAKE_BIAS := 0.62          # Fraction sent to the front.
-const ROLLING_DRAG := 1.8        # Coasting resistance.
-const AIR_DRAG := 0.01            # Quadratic drag sets top speed near 55 m/s.
-const GRIP := 72.0               # Combined tyre acceleration at low speed.
-const DOWNFORCE := 0.012         # Extra grip per squared speed.
-const LOAD_SHIFT := 0.14          # Front load change at one grip limit.
-const LOAD_RESPONSE := 12.0       # How quickly weight shifts, per second.
-const FRONT_ARM := 1.9           # Centre of mass to front axle.
-const REAR_ARM := 1.7             # Centre of mass to rear axle.
-const YAW_INERTIA := 5.1        # Squared radius of gyration.
-const CORNER_STIFFNESS := 195.0  # Side force per unit of slip.
-const SLIP_SPEED_FLOOR := 9.0    # Softens tyre response near standstill.
-const SUBSTEPS := 2               # Resolve fast tyre changes within each tick.
+const GEARS := [31.0, 41.0, 51.0, 61.0, 70.0, 79.0, 88.0, 99.0] # m/s at redline.
+const REDLINE := 12000.0
+const IDLE := 3400.0
+const SHIFT_TIME := 0.055         # Brief torque cut on each shift.
+const POWER := 845.0              # Peak power per kg at the wheels.
+const DRIVE := 22.0               # Low-speed torque limit per kg.
+const BRAKING := 58.0             # Peak brake pressure as deceleration.
+const BRAKE_BIAS := 0.595         # Front fraction.
+const ROLLING_DRAG := 0.46
+const AIR_DRAG := 0.00103         # Quadratic drag against wheel power.
+const GRIP := 18.5                # Mechanical grip in m/s2.
+const DOWNFORCE := 0.0052         # Aerodynamic tyre load per squared speed.
+const LOAD_SHIFT := 0.15          # Maximum longitudinal load transfer.
+const LOAD_RESPONSE := 14.0       # Suspension settling rate.
+const FRONT_ARM := 1.9
+const REAR_ARM := 1.7
+const YAW_INERTIA := 4.4
+const CORNER_STIFFNESS := 130.0   # Per axle, at zero aero load.
+const SLIP_SPEED_FLOOR := 7.5     # Stabilise tyres at walking speed.
+const SUBSTEPS := 3
+const PEDAL_RESPONSE := 16.0      # Smooth pedal edges for touch input.
 
 const MAX_STEER := 0.56           # Wheel angle in radians at low speed.
-const HALF_STEER_SPEED := 36.0   # Halve steering lock at this speed.
+const HALF_STEER_SPEED := 22.0   # Halve steering lock at this speed.
 const STEER_RESPONSE := 12.0      # Steering response per second.
 const CENTER_RESPONSE := 17.0     # Faster release and direction changes.
 const TOUCH_MARGIN := 8.0         # Pedal centre-line tolerance in pixels.
@@ -27,7 +33,7 @@ const TILT_DEAD_ZONE := 2.0      # Degrees either side of level to ignore.
 const TILT_FULL_LOCK := 32.0     # Degrees of phone rotation for full steering.
 const TILT_CORRECTION := 4.0     # Gravity correction per second to prevent gyro drift.
 const TILT_FALLBACK := 10.0      # Response per second without gyro movement.
-const TILT_MIN_GRAVITY := 2.0    # Ignore unreliable tilt near flat, in m/s².
+const TILT_MIN_GRAVITY := 2.0    # Ignore unreliable tilt near flat, in m/s2.
 const WHEEL_RADIUS := 0.36        # Rolling radius in metres.
 const RAIL_CLEARANCE := 3.0      # Leave space for both wings at the barrier.
 const RAIL_RESPONSE := 6.0       # Align with the rail after an impact.
@@ -45,6 +51,12 @@ var _spin := 0.0
 
 var velocity := Vector2.ZERO
 var surface_grip := 1.0
+var gear := 1
+var rpm := IDLE
+var tyre_slip := 0.0
+var _shift_left := 0.0
+var _power_pedal := 0.0
+var _brake_pedal := 0.0
 var steering_input := 0.0
 var throttle_input := 0.0
 var brake_input := 0.0
@@ -79,6 +91,12 @@ func reset_to(start: Vector3) -> void:
 	_spin = 0.0
 	_previous_spin = 0.0
 	surface_grip = 1.0
+	gear = 1
+	rpm = IDLE
+	tyre_slip = 0.0
+	_shift_left = 0.0
+	_power_pedal = 0.0
+	_brake_pedal = 0.0
 	set_controls(0, 0, 0)
 	present(1.0)
 
@@ -117,6 +135,25 @@ func slide_along_rail(center: Vector2, normal: Vector2, offset: float, delta: fl
 		heading = lerp_angle(heading, atan2(tangent.x, -tangent.y), 1.0 - exp(-RAIL_RESPONSE * delta))
 
 
+# Shift thresholds overlap so a change in ratio cannot immediately undo a shift.
+func _engine(speed: float, dt: float) -> float:
+	_shift_left = maxf(0.0, _shift_left - dt)
+	if _shift_left == 0.0:
+		if gear < GEARS.size() and speed > GEARS[gear - 1] * 0.975:
+			gear += 1
+			_shift_left = SHIFT_TIME
+		elif gear > 1 and speed < GEARS[gear - 2] * 0.88:
+			gear -= 1
+			_shift_left = SHIFT_TIME
+	var shaft_rpm: float = REDLINE * speed / GEARS[gear - 1]
+	var clutch := IDLE + 3400.0 * _power_pedal if gear == 1 else IDLE
+	rpm = lerpf(rpm, clampf(shaft_rpm, clutch, REDLINE), 1.0 - exp(-32.0 * dt))
+	if shaft_rpm >= REDLINE or _shift_left > 0.0:
+		return 0.0
+	var torque := 1.0 - 0.95 * pow(rpm / REDLINE - 0.88, 2)
+	return minf(DRIVE, POWER / maxf(speed, 1.0)) * torque * _power_pedal
+
+
 func _integrate(dt: float) -> void:
 	var forward := Vector2(sin(heading), -cos(heading))
 	var side := Vector2(-forward.y, forward.x)
@@ -136,24 +173,39 @@ func _integrate(dt: float) -> void:
 	var grip := (GRIP + DOWNFORCE * speed_sq) * surface_grip
 	var front_limit := grip * (REAR_ARM / (FRONT_ARM + REAR_ARM) + _load_shift)
 	var rear_limit := grip - front_limit
-	var braking := minf(BRAKING * brake_input, absf(speed) / dt) * signf(speed)
-	var drive := DRIVE * throttle_input if brake_input == 0.0 else 0.0
+	var pedal := 1.0 - exp(-PEDAL_RESPONSE * dt)
+	_power_pedal = lerpf(_power_pedal, throttle_input if brake_input == 0.0 else 0.0, pedal)
+	_brake_pedal = lerpf(_brake_pedal, brake_input, pedal)
+	# Pressure modulation prevents a locked axle from taking away all steering.
+	var pressure := minf(BRAKING, grip * (0.96 - 0.18 * absf(_steer)))
+	var braking := minf(pressure * _brake_pedal, absf(speed) / dt) * signf(speed)
+	var drive := _engine(maxf(speed, 0), dt)
+	# Limit wheelspin on launch while retaining power oversteer near the limit.
+	drive = minf(drive, rear_limit * 0.98) if brake_input == 0.0 else 0.0
 
 	# Limit the combined demand so heavy braking still leaves steering authority.
-	var stiffness := CORNER_STIFFNESS * surface_grip / maxf(absf(speed), SLIP_SPEED_FLOOR)
+	var stiffness := CORNER_STIFFNESS * grip / GRIP / maxf(absf(speed), SLIP_SPEED_FLOOR)
 	var front_x := -braking * BRAKE_BIAS
 	var front_y := -front_velocity.dot(wheel_side) * stiffness
 	var front := (wheel * front_x + wheel_side * front_y).limit_length(front_limit)
 	var rear_x := drive - braking * (1.0 - BRAKE_BIAS)
-	var rear := Vector2(rear_x, -rear_slip * stiffness).limit_length(rear_limit)
+	# Ease off rear torque as rear slip builds, retaining lateral authority.
+	rear_x *= 1.0 / (1.0 + absf(rear_slip) * 2.0 / maxf(absf(speed), SLIP_SPEED_FLOOR))
+	var rear_y := -rear_slip * stiffness * 1.09
+	tyre_slip = maxf(absf(front_y) / front_limit, absf(rear_y) / rear_limit)
+	var rear := Vector2(rear_x, rear_y).limit_length(rear_limit)
 	var acceleration := front.x + rear.x
 
-	var shift := clampf(-acceleration / GRIP, -1.0, 1.0) * LOAD_SHIFT
+	var shift := clampf(-acceleration / grip, -1.0, 1.0) * LOAD_SHIFT
 	_load_shift = lerpf(_load_shift, shift, 1.0 - exp(-LOAD_RESPONSE * dt))
 	_yaw_rate += (FRONT_ARM * front.y - REAR_ARM * rear.y) / YAW_INERTIA * dt
+	# A small stabilising yaw moment grows when the unloaded rear slides.
+	var rear_ratio := absf(rear_slip) / maxf(absf(speed), SLIP_SPEED_FLOOR)
+	_yaw_rate *= exp(-dt * smoothstep(0.055, 0.21, rear_ratio) * (2.0 + 5.0 * _brake_pedal))
 	heading += _yaw_rate * dt
 	# Keep momentum in world space, even when the nose changes direction.
 	velocity += (forward * acceleration + side * (front.y + rear.y)) * dt
-	velocity = velocity.move_toward(Vector2.ZERO, (ROLLING_DRAG + AIR_DRAG * speed_sq) * dt)
+	var rolling := ROLLING_DRAG + 7.0 * (1.0 - surface_grip)
+	velocity = velocity.move_toward(Vector2.ZERO, (rolling + AIR_DRAG * speed_sq) * dt)
 	position += Vector3(velocity.x, 0, velocity.y) * dt
 	_spin -= speed * dt / WHEEL_RADIUS

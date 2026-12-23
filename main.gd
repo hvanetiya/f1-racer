@@ -12,6 +12,7 @@ const Monza = preload("res://monza.gd")
 @onready var controls: RaceControls = $HUD/Controls
 
 var _camera_yaw := 0.0
+var _pullback := 0.0
 
 
 func _ready() -> void:
@@ -26,6 +27,7 @@ func _restart() -> void:
 	controls.reset()
 	car.reset_to(start)
 	_camera_yaw = 0.0
+	_pullback = 0.0
 	circuit.check_rail(car, 0.0)
 	timing.reset(circuit.distance)
 	_process(0.0)
@@ -54,6 +56,7 @@ func _process(delta: float) -> void:
 	var blend := 1.0 - exp(-RaceCar.CAMERA_RESPONSE * delta)
 	_camera_yaw = lerp_angle(_camera_yaw, car.model.rotation.y, blend)
 	var behind := Vector3.BACK.rotated(Vector3.UP, _camera_yaw)
-	camera.position = car.model.global_position + behind * RaceCar.CAMERA_DISTANCE
-	camera.position.y += RaceCar.CAMERA_HEIGHT
+	_pullback = lerpf(_pullback, minf(car.velocity.length() / 95.0, 1.0), 1.0 - exp(-3.0 * delta))
+	camera.position = car.model.global_position + behind * (RaceCar.CAMERA_DISTANCE + _pullback)
+	camera.position.y += RaceCar.CAMERA_HEIGHT + 0.42 * _pullback
 	camera.rotation = Vector3(RaceCar.CAMERA_PITCH, _camera_yaw, 0)
