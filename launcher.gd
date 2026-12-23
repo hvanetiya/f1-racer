@@ -16,6 +16,7 @@ func _start() -> void:
 	game.get_node("Circuit").selection = setup.selected
 	game.race.difficulty = setup.difficulty
 	game.race.laps = setup.laps
+	game.get_node("Circuit").high_quality = setup.high_quality
 	game.exit_requested.connect(_return_to_menu)
 	$Menu.hide()
 	add_child(game)
@@ -25,5 +26,4 @@ func _return_to_menu() -> void:
 	game.queue_free()
 	game = null
 	$Menu.show()
-	setup.loading = false
-	setup.queue_redraw()
+	setup.reset_loading()

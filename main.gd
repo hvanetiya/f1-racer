@@ -23,6 +23,7 @@ func _ready() -> void:
 	add_child(sound)
 	camera.fov = RaceCar.CAMERA_FOV
 	if circuit is CircuitTrack:
+		_daylight(circuit.high_quality, circuit.selection)
 		add_child(race)
 		race.setup(circuit.route, car)
 		timing.setup(circuit.route, race)
@@ -126,3 +127,29 @@ func _process(delta: float) -> void:
 	camera.position = car.model.global_position + behind * (RaceCar.CAMERA_DISTANCE + _pullback)
 	camera.position.y += RaceCar.CAMERA_HEIGHT + 0.42 * _pullback
 	camera.rotation = Vector3(RaceCar.CAMERA_PITCH, _camera_yaw, 0)
+
+
+func _daylight(high: bool, track: int) -> void:
+	var viewport := get_viewport()
+	var mobile := OS.has_feature("android")
+	viewport.scaling_3d_scale = (0.9 if mobile else 1.0) if high else 0.70
+	viewport.msaa_3d = Viewport.MSAA_2X if high else Viewport.MSAA_DISABLED
+	camera.far = 335.0 if high else 215.0
+	var sun: DirectionalLight3D = $Sun
+	sun.rotation_degrees = Vector3([-39, -54, -45, -31, -38][track], 51, 0)
+	sun.light_energy = 1.22
+	sun.light_color = Color(["fff0d9", "fff4df", "fff1de", "ffdaa7", "fff1db"][track])
+	sun.directional_shadow_max_distance = 52.0 if high else 23.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if high else DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.shadow_blur = 1.3 if high else 0.7
+	sun.shadow_bias = 0.05
+	var env: Environment = $Daylight.environment
+	env.ambient_light_color = Color("#d9e3f5")
+	env.ambient_light_energy = 0.54
+	env.fog_density = 0.0026 if high else 0.0045
+	env.fog_light_color = Color("#e6dbc9" if track == 3 else "#cfdfeb")
+	var sky: ProceduralSkyMaterial = env.sky.sky_material
+	sky.sky_top_color = Color("#2068a7" if track != 3 else "#597fb4")
+	sky.sky_horizon_color = Color("#cce7ff" if track != 3 else "#ffdba4")
+	sky.sky_energy_multiplier = 0.84
+	sky.sky_curve = 0.24

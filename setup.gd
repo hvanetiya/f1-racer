@@ -7,12 +7,14 @@ const Data = preload("res://circuits.gd")
 const MUTED := Color("#a9b5c8")
 const BORDER := Color("#303c4e")
 const COUNTRIES := ["ITALY", "MEXICO", "BRAZIL", "UNITED STATES", "JAPAN"]
-const TIMES := ["5.793", "4.304", "4.309", "5.513", "5.807"]
 
 var selected := 0
 var laps := 3
 var difficulty := 1
+var high_quality := not OS.has_feature("android")
+var _quality: Array[Button] = []
 var loading := false
+var _launch: Button
 var _tracks: Array[Button] = []
 var _levels: Array[Button] = []
 var _maps: Array[PackedVector2Array] = []
@@ -36,8 +38,11 @@ func _ready() -> void:
 	_button("+", Rect2(1122, 291, 70, 56), _adjust.bind(1), 28)
 	for i in 3:
 		_levels.append(_button(["Easy", "Normal", "Hard"][i], Rect2(782 + i * 139, 402, 132, 54), _level.bind(i)))
-	var launch := _button("START RACE    ›", Rect2(782, 573, 410, 68), _start, 22)
-	launch.highlight(true)
+	for i in 2:
+		_quality.append(_button(["Low", "High"][i], Rect2(782 + i * 208, 499, 202, 51), _preset.bind(i)))
+	_preset(int(high_quality))
+	_launch = _button("START RACE    ›", Rect2(782, 573, 410, 68), _start, 22)
+	_launch.highlight(true)
 	_select(selected)
 	_level(difficulty)
 
@@ -67,10 +72,17 @@ func _level(index: int) -> void:
 		_levels[i].highlight(i == index)
 
 
+func _preset(index: int) -> void:
+	high_quality = index == 1
+	_quality[0].highlight(not high_quality)
+	_quality[1].highlight(high_quality)
+
+
 func _start() -> void:
 	if loading:
 		return
 	loading = true
+	_launch.text = "Preparing grid…"
 	queue_redraw()
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -99,7 +111,7 @@ func _draw() -> void:
 		draw_rect(Rect2(82 + i * 12, 230, 12, 24), Color(Data.FLAGS[selected][i]))
 	_text(132, 249, COUNTRIES[selected], 16, MUTED)
 	_text(80, 290, Data.NAMES[selected], 32)
-	_text(557, 252, TIMES[selected] + " km", 20)
+	_text(557, 252, "%.3f km" % (Data.LENGTHS[selected] / 1000), 20)
 	var line := _maps[selected]
 	draw_polyline(line, Color("#080d14"), 14, true)
 	draw_polyline(line, UI.WHITE, 6, true)
@@ -112,6 +124,9 @@ func _draw() -> void:
 	_text(782, 280, "LAPS", 14, MUTED)
 	_text(915, 326, "%02d    /    %.1f km" % [laps, Data.LENGTHS[selected] * laps / 1000], 19)
 	_text(782, 388, "DIFFICULTY", 14, MUTED)
-	_text(782, 503, "Six cars   ·   Standing start", 18, MUTED)
-	if loading:
-		_text(782, 545, "Preparing grid…", 19, UI.ACCENT)
+	_text(782, 486, "GRAPHICS", 14, MUTED)
+
+func reset_loading() -> void:
+	loading = false
+	_launch.text = "START RACE    ›"
+	queue_redraw()

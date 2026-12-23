@@ -13,6 +13,7 @@ const STANDS := [
 ]
 const BRAKING := [[912, -1], [2109, 1], [2469, -1], [2832, -1], [3909, 1], [5073, -1]]
 
+var high_quality := true
 var _tree := _tree_mesh()
 
 
@@ -57,6 +58,8 @@ func woodland(parent: Node3D, route: Route, first: int, last: int, rng: RandomNu
 				if stand[1] == s and absf(metres - stand[0]) < 48:
 					clear = true
 			for row in 2:
+				if not high_quality and row == 1 and i % 6 != 0:
+					continue
 				if row == 0 and clear:
 					continue
 				var depth := rng.randf_range(7, 16) if row == 0 else rng.randf_range(31, 49)
@@ -86,12 +89,15 @@ func woodland(parent: Node3D, route: Route, first: int, last: int, rng: RandomNu
 		trees.set_instance_color(i, Color(rng.randf_range(0.6, 1), rng.randf_range(0.68, 1), 0.83))
 	var batch := MultiMeshInstance3D.new()
 	batch.multimesh = trees
+	if not high_quality:
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(batch)
 
 
 func landmarks(parent: Node3D, route: Route) -> void:
 	_finish(parent, route)
 	_pits(parent)
+	_local_landmarks(parent, route)
 	if route.id == 4:
 		var supports := Geometry.new()
 		for dist in [4660, 4720]:
@@ -173,7 +179,7 @@ func _grandstand(parent: Node3D, start: Vector3, axes: Basis, side: int) -> void
 		g.box(p + Vector3.UP * h * 0.5, Vector3(0.86, h, 62), DARK, axes)
 		g.box(p + Vector3.UP * h, Vector3(0.85, 0.31, 62), WHITE if row == 5 else RED, axes)
 		# Low-cost patches of spectators separated by aisles.
-		for seat in range(-30, 31):
+		for seat in range(-30, 31, 1 if high_quality else 3):
 			if seat % 10 == 0 or rng.randf() < 0.22:
 				continue
 			var base := p + axes.z * seat + Vector3.UP * (h + 0.15)
@@ -206,3 +212,50 @@ func _pits(parent: Node3D) -> void:
 	for h in [5.0, 8.2]:
 		g.box(Vector3(28, h, -82), Vector3(17, 0.42, 242), WHITE)
 	g.bake(parent, "PitBuilding")
+
+
+# Original simplified silhouettes, placed beyond the racing surface.
+func _local_landmarks(parent: Node3D, route: Route) -> void:
+	var g := Geometry.new()
+	match route.id:
+		0:
+			# Timing pylon, facing the grandstands.
+			g.box(Vector3(18, 10, -36), Vector3(1.2, 20, 1.2), SILVER)
+			g.box(Vector3(18, 15, -36), Vector3(4, 13, 2), DARK)
+			for row in 7:
+				g.box(Vector3(18, 10.5 + row * 1.5, -34.96), Vector3(3, 0.48, 0.1), WHITE if row else RED)
+		1:
+			# Twin banks of seats through the stadium section.
+			for side in [-1, 1]:
+				_grandstand(parent, Vector3(142 + side * 29, 0, 184), Basis.IDENTITY, side)
+				for row in 6:
+					var p := Vector3(142 + side * (42 + row * 2), 5 + row, 177)
+					g.box(p, Vector3(2.1, 11 + row, 68), [RED, WHITE, GREEN][row % 3])
+		2:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 900
+			for i in 20:
+				var base := Vector3(83 + rng.randf_range(0, 28), 0, i * 19 - 306)
+				var h := rng.randf_range(27, 72)
+				g.box(base + Vector3.UP * h * 0.5, Vector3(15, h, 15), Color("#96a4b1"))
+				for floor_index in range(6, int(h), 4):
+					g.box(base + Vector3.UP * floor_index, Vector3(15.2, 1.5, 15.2), Color("#566780"))
+		3:
+			var base := Vector3(-139, 0, 188)
+			g.box(base + Vector3.UP * 36, Vector3(5, 72, 6), WHITE)
+			g.box(base + Vector3.UP * 70, Vector3(18, 3, 14), DARK)
+			for rib in range(-5, 6):
+				var foot := base + Vector3(rib, 0, 14)
+				g.tube(foot, foot + Vector3(0, 72, -10), 0.42, 0.42, RED, 5)
+				g.tube(foot + Vector3(0, 72, -10), foot + Vector3(0, 75, -22), 0.42, 0.42, RED, 5)
+		4:
+			var pivot := Vector3(-73, 36, 144)
+			for s in [-1, 1]:
+				g.tube(pivot + Vector3(s * 16, -36, 0), pivot, 1.3, 0.8, WHITE)
+			for i in 24:
+				var p := pivot + Vector3.UP.rotated(Vector3.BACK, TAU * i / 24) * 29
+				var q := pivot + Vector3.UP.rotated(Vector3.BACK, TAU * (i + 1) / 24) * 29
+				g.tube(pivot, p, 0.13, 0.13, WHITE, 4)
+				g.tube(p, q, 0.42, 0.42, RED, 5)
+				g.box(p, Vector3(2.7, 3.4, 3), [RED, WHITE, Color("#3789ae")][i % 3])
+	g.bake(parent, "Landmark")

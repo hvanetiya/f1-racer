@@ -73,5 +73,5 @@ func bake(parent: Node3D, title: String, material := StandardMaterial3D.new()) -
 	part.mesh = mesh(material)
 	if title == "GrassAndAsphalt" or title == "Horizon":
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(part)
+	parent.add_child(part, true)
 	return part

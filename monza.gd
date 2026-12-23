@@ -15,6 +15,7 @@ const GRAVEL := Color("#c7ab82")
 const ARMCO := Color("#929eab")
 
 @export_range(0, 4) var selection := 0
+var high_quality := true
 var route: Route
 var distance := 0.0
 
@@ -27,9 +28,10 @@ func _ready() -> void:
 	var material := _grain(random)
 	var grass := Geometry.new()
 	grass.quad(Vector3(-3400, -0.04, 3400), Vector3(3400, -0.04, 3400),
-			Vector3(3400, -0.04, -3400), Vector3(-3400, -0.04, -3400), Color(["#66963d", "#7b963b", "#549840", "#a9a155", "#4f964a"][route.id]))
+			Vector3(3400, -0.04, -3400), Vector3(-3400, -0.04, -3400), Color(["#598631", "#758b38", "#4a8641", "#8c903f", "#448248"][route.id]))
 	grass.bake(self, "GrassAndAsphalt", material)
 	var scenery := Scenery.new()
+	scenery.high_quality = high_quality
 	scenery.prepare(route)
 	for first in range(0, route.count, SECTION):
 		var last := mini(first + SECTION, route.count)
@@ -77,7 +79,16 @@ func _grip(i: int, lateral: float, side: int, limit: float) -> float:
 func _road(g, walls, i: int) -> void:
 	var j := (i + 1) % route.count
 	var edge := Route.HALF_WIDTH
-	_strip(g, i, -edge + 0.18, edge - 0.18, ASPHALT)
+	if high_quality and route.gravel[i] != 0:
+		# Rubber laid down through the bends, built into the road mesh.
+		var middle := -route.gravel[i] * 1.7
+		_strip(g, i, -edge + 0.18, middle - 1.32, ASPHALT)
+		_strip(g, i, middle - 1.32, middle - 0.68, ASPHALT.darkened(0.095))
+		_strip(g, i, middle - 0.68, middle + 0.68, ASPHALT.darkened(0.03))
+		_strip(g, i, middle + 0.68, middle + 1.32, ASPHALT.darkened(0.095))
+		_strip(g, i, middle + 1.32, edge - 0.18, ASPHALT)
+	else:
+		_strip(g, i, -edge + 0.18, edge - 0.18, ASPHALT)
 	for s in range(-1, 2, 2):
 		_strip(g, i, (edge - 0.18) * s, edge * s, WHITE)
 		var a := route.rail[i].x if s < 0 else route.rail[i].y
@@ -95,7 +106,7 @@ func _road(g, walls, i: int) -> void:
 					g.quad(p, u, v, q, GRAVEL)
 				else:
 					g.quad(u, p, q, v, GRAVEL)
-		if i % 4 == 0 and (route.gravel[i] or i < 100):
+		if high_quality and i % 4 == 0 and (route.gravel[i] or i < 100):
 			var p := route.at(i, a * s, 1.05)
 			var q := route.at(i + 4, route.rail[(i + 4) % route.count][0 if s < 0 else 1] * s, 1.05)
 			# Catch fence posts and cables.
@@ -139,9 +150,11 @@ func _grain(random: RandomNumberGenerator) -> StandardMaterial3D:
 	var image := Image.create(128, 128, false, Image.FORMAT_RGB8)
 	for y in 128:
 		for x in 128:
-			var shade := random.randf_range(0.78, 1.0)
+			var shade := random.randf_range(0.74, 1.0) + 0.025 * sin(TAU * x / 32) * cos(TAU * y / 16)
 			image.set_pixel(x, y, Color(shade, shade, shade))
 	image.generate_mipmaps()
 	var material := StandardMaterial3D.new()
 	material.albedo_texture = ImageTexture.create_from_image(image)
+	if high_quality:
+		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return material
