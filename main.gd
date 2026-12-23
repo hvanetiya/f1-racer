@@ -1,5 +1,8 @@
 extends Node3D
 
+signal exit_requested
+var paused := false
+
 const RaceCar = preload("res://car.gd")
 const RaceControls = preload("res://controls.gd")
 const CircuitTrack = preload("res://monza.gd")
@@ -24,13 +27,44 @@ func _ready() -> void:
 		race.setup(circuit.route, car)
 		timing.setup(circuit.route, race)
 		timing.restart_requested.connect(_restart)
+		timing.toggle_requested.connect(_pause)
+		timing.menu_requested.connect(exit_requested.emit)
 		_restart()
 	else:
 		race.free()
 		_process(0.0)
 
 
+func _pause() -> void:
+	if circuit is CircuitTrack and not race.finished:
+		_set_paused(not paused)
+
+
+func _set_paused(value: bool) -> void:
+	paused = value
+	controls.reset()
+	timing.show_overlay(value)
+	for voice in sound.get_children():
+		voice.stream_paused = value
+
+
+func _notification(what: int) -> void:
+	if not is_node_ready() or not is_instance_valid(circuit) or not circuit is CircuitTrack:
+		return
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_pause()
+	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if OS.has_feature("android"):
+			_set_paused(true)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event.pressed and not event.echo and event.keycode in [KEY_ESCAPE, KEY_P]:
+		_pause()
+
+
 func _restart() -> void:
+	_set_paused(false)
 	controls.reset()
 	race.reset()
 	circuit.distance = circuit.route.length + race.progress
@@ -42,9 +76,11 @@ func _restart() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if paused:
+		return
 	if circuit is CircuitTrack:
 		if race.finished:
-			sound.mix(car, delta, false)
+			_set_paused(true)
 			return
 		if race.countdown > 0.0:
 			race.countdown = maxf(0.0, race.countdown - delta)
@@ -71,6 +107,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if paused:
+		return
 	var alpha := Engine.get_physics_interpolation_fraction()
 	if circuit is CircuitTrack:
 		if race.finished:

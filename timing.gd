@@ -1,6 +1,12 @@
 extends Control
 
 signal restart_requested
+signal toggle_requested
+signal menu_requested
+const UI = preload("res://race_button.gd")
+var overlay: ColorRect
+var resume: Button
+var pause_button: Button
 
 const Route = preload("res://monza_route.gd")
 var save_path: String
@@ -22,7 +28,6 @@ var _previous := 0.0
 var _checkpoint := 0
 var route: Route
 var _map := PackedVector2Array()
-var _restart_finger := -1
 var _background := _panel(PANEL)
 
 
@@ -41,28 +46,33 @@ func setup(path: Route, event: Race) -> void:
 	var save := ConfigFile.new()
 	if save.load(save_path) == OK:
 		best = save.get_value(route.key_name, "best_ms", 0) / 1000.0
-	restart.add_theme_stylebox_override("normal", _panel(PANEL))
-	restart.add_theme_stylebox_override("hover", _panel(Color("#27374a")))
-	restart.add_theme_stylebox_override("pressed", _panel(Color("#46536a")))
-	restart.pressed.connect(_request_restart)
-	restart.gui_input.connect(_touch_restart)
-	reset(route.length - 18.0)
+	restart.configure("Restart", Rect2(1048, 24, 134, 58), restart_requested.emit)
+	pause_button = UI.new()
+	add_child(pause_button)
+	pause_button.configure("II", Rect2(1196, 24, 60, 58), toggle_requested.emit, 24)
+	overlay = ColorRect.new()
+	add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.color = Color("#080f19bb")
+	resume = UI.new()
+	overlay.add_child(resume)
+	resume.configure("Resume", Rect2(462, 295, 356, 66), toggle_requested.emit, 22)
+	resume.highlight(true)
+	var retry := UI.new()
+	overlay.add_child(retry)
+	retry.configure("Restart race", Rect2(462, 376, 356, 66), restart_requested.emit, 21)
+	var back := UI.new()
+	overlay.add_child(back)
+	back.configure("Race setup", Rect2(462, 457, 356, 66), menu_requested.emit, 21)
+	overlay.hide()
+	reset(route.length - 24.0)
 
 
-func _request_restart() -> void:
-	restart_requested.emit()
-
-
-# The project uses native multitouch with mouse emulation disabled.
-func _touch_restart(event: InputEvent) -> void:
-	if event is InputEventScreenTouch:
-		if event.pressed and not event.canceled:
-			_restart_finger = event.index
-		elif event.index == _restart_finger:
-			_restart_finger = -1
-			if not event.canceled and Rect2(Vector2.ZERO, restart.size).has_point(event.position):
-				_request_restart()
-		restart.accept_event()
+func show_overlay(paused: bool) -> void:
+	overlay.visible = paused
+	resume.visible = not race.finished
+	overlay.color = Color("#080f1944" if race.finished else "#080f19bb")
+	queue_redraw()
 
 
 func reset(distance: float) -> void:
@@ -71,7 +81,6 @@ func reset(distance: float) -> void:
 	elapsed = 0.0
 	_previous = distance
 	_checkpoint = 0
-	_restart_finger = -1
 	queue_redraw()
 
 
@@ -142,6 +151,10 @@ func _draw() -> void:
 	draw_polyline(_map, MUTED, 2.2, true)
 	var sample := roundi(_previous / route.step) % route.count
 	var marker := origin + route.center[sample] * scale_factor
+	for ai in race.rivals:
+		if not ai.finished:
+			var p := route.point(ai.progress)
+			draw_circle(origin + Vector2(p.x, p.z) * scale_factor, 2.7, Color("#ff7048"))
 	draw_circle(marker, 6, Color("#101823"))
 	draw_circle(marker, 4.5, ACCENT)
 	draw_line(Vector2(118, 40), Vector2(118, 128), Color("#ffffff36"))
@@ -151,3 +164,16 @@ func _draw() -> void:
 	_text(Vector2(135, 79), "LAP %d/%d     P%d/%d" % [clampi(lap, 1, race.laps), race.laps, race.rank, Race.GRID_SIZE], 13, ACCENT)
 	_text(Vector2(134, 104), _time(elapsed), 25, Color.WHITE)
 	_text(Vector2(135, 128), "BEST   " + (_time(best) if best > 0 else "—"), 15, MUTED)
+
+	var car := race.player
+	draw_style_box(_background, Rect2(969, 570, 285, 116))
+	_text(Vector2(989, 655), "%03d" % roundi(car.velocity.length() * 3.6), 50, Color.WHITE)
+	_text(Vector2(1093, 651), "km/h", 16, MUTED)
+	draw_style_box(_background, Rect2(1168, 607, 68, 64))
+	_text(Vector2(1190, 654), str(car.gear), 40, ACCENT)
+	for i in 16:
+		var lit := car.rpm / RaceCar.REDLINE > (i + 1) / 17.0
+		var color := Color("#ff462f") if i >= 13 else ACCENT
+		draw_rect(Rect2(990 + i * 15.4, 588, 12, 8), color if lit else Color("#435065"))
+	if car.draft > 0.2:
+		_text(Vector2(993, 676), "SLIPSTREAM", 13, ACCENT)

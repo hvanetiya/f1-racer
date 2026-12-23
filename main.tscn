@@ -1,10 +1,12 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://car.tscn" id="2_car"]
 [ext_resource type="Script" path="res://monza.gd" id="3_track"]
 [ext_resource type="Script" path="res://controls.gd" id="4_input"]
 [ext_resource type="Script" path="res://timing.gd" id="5_timing"]
+
+[ext_resource type="Script" path="res://race_button.gd" id="6_button"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial"]
 sky_top_color = Color(0.12, 0.45, 0.8, 1)
@@ -79,11 +81,10 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -174.0
+offset_left = -232.0
 offset_top = 24.0
-offset_right = -24.0
+offset_right = -98.0
 offset_bottom = 82.0
 grow_horizontal = 0
 focus_mode = 0
-theme_override_font_sizes/font_size = 18
-text = "RESTART"
+script = ExtResource("6_button")

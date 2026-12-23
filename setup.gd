@@ -1,0 +1,117 @@
+extends Control
+
+signal start
+const UI = preload("res://race_button.gd")
+const Route = preload("res://monza_route.gd")
+const Data = preload("res://circuits.gd")
+const MUTED := Color("#a9b5c8")
+const BORDER := Color("#303c4e")
+const COUNTRIES := ["ITALY", "MEXICO", "BRAZIL", "UNITED STATES", "JAPAN"]
+const TIMES := ["5.793", "4.304", "4.309", "5.513", "5.807"]
+
+var selected := 0
+var laps := 3
+var difficulty := 1
+var loading := false
+var _tracks: Array[Button] = []
+var _levels: Array[Button] = []
+var _maps: Array[PackedVector2Array] = []
+
+
+func _ready() -> void:
+	for i in Data.NAMES.size():
+		var route := Route.new(i)
+		var bounds := Rect2()
+		for point in route.center:
+			bounds = bounds.expand(point)
+		var factor := minf(526.0 / bounds.size.y, 225.0 / bounds.size.x)
+		var outline := PackedVector2Array()
+		for j in range(0, route.count, 2):
+			var p := route.center[j] - bounds.get_center()
+			outline.append(Vector2(372, 428) + Vector2(-p.y, p.x) * factor)
+		outline.append(outline[0])
+		_maps.append(outline)
+		_tracks.append(_button(Data.NAMES[i], Rect2(48 + 239*i, 111, 227, 59), _select.bind(i)))
+	_button("−", Rect2(782, 291, 70, 56), _adjust.bind(-1), 29)
+	_button("+", Rect2(1122, 291, 70, 56), _adjust.bind(1), 28)
+	for i in 3:
+		_levels.append(_button(["Easy", "Normal", "Hard"][i], Rect2(782 + i * 139, 402, 132, 54), _level.bind(i)))
+	var launch := _button("START RACE    ›", Rect2(782, 573, 410, 68), _start, 22)
+	launch.highlight(true)
+	_select(selected)
+	_level(difficulty)
+
+
+func _button(title: String, rect: Rect2, action: Callable, font_size := 18) -> Button:
+	var b := UI.new()
+	add_child(b)
+	b.configure(title, rect, action, font_size)
+	return b
+
+
+func _select(index: int) -> void:
+	selected = index
+	for i in _tracks.size():
+		_tracks[i].highlight(i == selected)
+	queue_redraw()
+
+
+func _adjust(direction: int) -> void:
+	laps = wrapi(laps + direction, 1, 11)
+	queue_redraw()
+
+
+func _level(index: int) -> void:
+	difficulty = index
+	for i in 3:
+		_levels[i].highlight(i == index)
+
+
+func _start() -> void:
+	if loading:
+		return
+	loading = true
+	queue_redraw()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	start.emit()
+
+
+func _text(x: int, y: int, value: String, font_size: int, color := UI.WHITE) -> void:
+	draw_string(ThemeDB.fallback_font, Vector2(x, y), value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), UI.INK)
+	for i in 3:
+		draw_set_transform(Vector2(56 + 15*i, 40), 0.36)
+		draw_rect(Rect2(0, 0, 10, 35), UI.ACCENT)
+	draw_set_transform(Vector2.ZERO)
+	_text(116, 72, "F1 RACER", 34)
+	_text(1026, 65, "01    /    RACE SETUP", 18, MUTED)
+	draw_style_box(UI.panel(Color("#161e2b"), 14, BORDER), Rect2(48, 198, 656, 474))
+	draw_style_box(UI.panel(Color("#161e2b"), 14, BORDER), Rect2(734, 198, 498, 474))
+	for x in range(80, 693, 32):
+		draw_line(Vector2(x, 302), Vector2(x, 560), Color("#242f3f"))
+	for y in range(302, 568, 32):
+		draw_line(Vector2(80, y), Vector2(672, y), Color("#242f3f"))
+	for i in 3:
+		draw_rect(Rect2(82 + i * 12, 230, 12, 24), Color(Data.FLAGS[selected][i]))
+	_text(132, 249, COUNTRIES[selected], 16, MUTED)
+	_text(80, 290, Data.NAMES[selected], 32)
+	_text(557, 252, TIMES[selected] + " km", 20)
+	var line := _maps[selected]
+	draw_polyline(line, Color("#080d14"), 14, true)
+	draw_polyline(line, UI.WHITE, 6, true)
+	draw_circle(line[0], 11, UI.INK)
+	draw_circle(line[0], 7, UI.ACCENT)
+	draw_line(Vector2(80, 582), Vector2(670, 582), BORDER)
+	_text(80, 615, "Tilt to steer", 19)
+	_text(80, 646, "Hold left to brake    /    Hold right for gas", 18, MUTED)
+	_text(782, 244, "Race options", 25)
+	_text(782, 280, "LAPS", 14, MUTED)
+	_text(915, 326, "%02d    /    %.1f km" % [laps, Data.LENGTHS[selected] * laps / 1000], 19)
+	_text(782, 388, "DIFFICULTY", 14, MUTED)
+	_text(782, 503, "Six cars   ·   Standing start", 18, MUTED)
+	if loading:
+		_text(782, 545, "Preparing grid…", 19, UI.ACCENT)

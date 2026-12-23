@@ -6,8 +6,9 @@ config_version=5
 [application]
 
 config/name="F1 Racer - Test Track"
-run/main_scene="res://main.tscn"
+run/main_scene="res://launcher.tscn"
 run/max_fps=60
+config/quit_on_go_back=false
 config/features=PackedStringArray("4.3", "Mobile")
 
 [display]
