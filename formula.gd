@@ -15,6 +15,7 @@ static var _paint: ArrayMesh
 static var _lights: ArrayMesh
 static var _rubber: Array[ArrayMesh] = []
 static var _shadow: PlaneMesh
+var chassis := Node3D.new()
 var wheels: Array[MeshInstance3D] = []
 var _leds := StandardMaterial3D.new()
 var _braking := false
@@ -23,17 +24,19 @@ var _braking := false
 func build(front: float, rear: float, radius: float, livery := 0) -> void:
 	if not _carbon:
 		_generate(front, rear, radius)
-	_part(_carbon, "Carbon")
+	chassis.name = "Chassis"
+	add_child(chassis)
+	_part(_carbon, "Carbon", chassis)
 	var paint := StandardMaterial3D.new()
 	paint.albedo_color = PAINT[livery]
-	paint.roughness = 0.23
-	paint.metallic = 0.22
-	_part(_paint, "Livery").material_override = paint
+	paint.roughness = 0.19
+	paint.metallic = 0.32
+	_part(_paint, "Livery", chassis).material_override = paint
 	_leds.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_leds.albedo_color = Color("#9b1828")
-	_part(_lights, "TailLights").material_override = _leds
+	_part(_lights, "TailLights", chassis).material_override = _leds
 	var shade := _part(_shadow, "ContactShadow")
-	shade.position = Vector3(0, 0.027, -0.14)
+	shade.position = Vector3(0, 0.019, -0.14)
 	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for s in [-1, 1]:
 		for axle in 2:
@@ -43,11 +46,11 @@ func build(front: float, rear: float, radius: float, livery := 0) -> void:
 	animate(0, 0)
 
 
-func _part(mesh: Mesh, title: String) -> MeshInstance3D:
+func _part(mesh: Mesh, title: String, parent: Node = self) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.name = title
 	part.mesh = mesh
-	add_child(part)
+	parent.add_child(part)
 	return part
 
 
@@ -134,13 +137,13 @@ func _generate(front: float, rear: float, radius: float) -> void:
 	var finish := StandardMaterial3D.new()
 	finish.albedo_texture = _weave()
 	finish.uv1_scale = Vector3(13, 13, 1)
-	finish.metallic = 0.4
-	finish.roughness = 0.26
+	finish.metallic = 0.55
+	finish.roughness = 0.21
 	_carbon = g.mesh(finish)
 	_paint = trim.mesh()
 	_lights = lights.mesh()
 	_rubber = [_wheel(radius, 0.166), _wheel(radius, 0.205)]
-	_shadow = _contact_patch()
+	_shadow = _contact_patch(front, rear)
 
 
 func _weave() -> ImageTexture:
@@ -242,11 +245,12 @@ func _flap(g: Geometry, trim: Geometry) -> void:
 # contrasting sidewall ring and index marks so rotation is visible.
 func _wheel(r: float, width: float) -> ArrayMesh:
 	var g := Geometry.new()
-	var rubber := Color("#23252a")
+	var rubber := Color("#292b30")
 	var last := PackedVector3Array()
 	var bands := [
 		[-width, 0.68, BLACK], [-width, 0.93, rubber], [-width + 0.016, 0.986, SATIN],
-		[-width + 0.036, 1.0, rubber], [width - 0.036, 1.0, rubber],
+		[-width + 0.036, 0.997, rubber], [-width + 0.061, 0.999, Color("#313138")],
+		[0.0, 1.00, rubber], [width - 0.061, 0.999, rubber], [width - 0.036, 0.997, Color("#303037")],
 		[width - 0.016, 0.986, rubber], [width, 0.93, SATIN],
 		[width + 0.004, 0.87, rubber], [width + 0.005, 0.846, Color("#ffce59")],
 		[width, 0.72, BLACK], [width, 0.69, STEEL], [width - 0.016, 0.64, BLACK]]
@@ -263,8 +267,9 @@ func _wheel(r: float, width: float) -> ArrayMesh:
 				for index in [0, 2, 1, 0, 3, 2]:
 					var k := j - 1 if index in [0, 3] else j
 					g.surface.set_normal(normal.rotated(Vector3.RIGHT, k * TAU / 32))
-					g.surface.set_uv(Vector2.ZERO)
-					g.surface.add_vertex(last[k] if index < 2 else ring[k])
+					var p := last[k] if index < 2 else ring[k]
+					g.surface.set_uv(Vector2(p.x / (2.0 * width) + 0.5, k / 32.0))
+					g.surface.add_vertex(p)
 		last = ring
 	g.tube(Vector3.LEFT * width, Vector3.RIGHT * (width-0.016), r*0.69, r*0.65, BLACK, 32)
 	for i in 12:
@@ -275,34 +280,63 @@ func _wheel(r: float, width: float) -> ArrayMesh:
 	g.tube(Vector3.RIGHT * (width-0.018), Vector3.RIGHT * (width+0.007), 0.076, 0.058, STEEL, 12)
 	g.tube(Vector3.RIGHT * width, Vector3.RIGHT * (width+0.014), 0.042, 0.036, BLACK, 8)
 	var material := StandardMaterial3D.new()
-	material.roughness = 0.83
+	# Fine, circumferential wear follows the rotating tread. Use mipmaps
+	# and low contrast to avoid flickering at racing speeds.
+	var rubber_map := Image.create(64, 128, false, Image.FORMAT_RGB8)
+	var random := RandomNumberGenerator.new()
+	random.seed = 67
+	for x in 64:
+		var band := random.randf_range(0.82, 0.96)
+		for y in 128:
+			var scuff := 0.045 * sin(TAU * y / 32.0 + 0.03 * x)
+			var value := band + scuff + random.randf_range(-0.045, 0.045)
+			rubber_map.set_pixel(x, y, Color(value, value, value))
+	rubber_map.generate_mipmaps()
+	material.albedo_texture = ImageTexture.create_from_image(rubber_map)
+	material.roughness = 0.55
 	return g.mesh(material)
 
 
-func _contact_patch() -> PlaneMesh:
-	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.54, 0.79, 1.0])
-	gradient.colors = PackedColorArray([Color(0, 0, 0, 0.84), Color(0, 0, 0, 0.64), Color(0, 0, 0, 0.32), Color(0, 0, 0, 0)])
-	var tex := GradientTexture2D.new()
-	tex.gradient = gradient
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1, 0.5)
+# Bake the diffuse underfloor shadow and four dark tyre contact patches
+# together. The wheels and shadow stay on the road while the body moves.
+func _contact_patch(front: float, rear: float) -> PlaneMesh:
+	var size := Vector2(3.1, 6.65)
+	var image := Image.create(64, 128, false, Image.FORMAT_RGBA8)
+	for y in 128:
+		for x in 64:
+			var p := (Vector2(x+0.5, y+0.5) / Vector2(64, 128) - Vector2(0.5, 0.5)) * size
+			var z := p.y - 0.14
+			var body := (p / Vector2(1.41, 3.26)).length()
+			var wheel := Vector2(absf(p.x) - 0.91, z + front if z < 0 else z - rear)
+			var contact := (wheel / Vector2(0.43, 0.60)).length()
+			var shade := 0.80 * (1.0 - smoothstep(0.36, 1.0, body))
+			shade = maxf(shade, 0.97 * (1.0 - smoothstep(0.24, 1.0, contact)))
+			image.set_pixel(x, y, Color(0, 0, 0, shade))
+	image.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(image)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = tex
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(3.1, 6.65)
+	plane.size = size
 	plane.material = mat
 	return plane
 
 
-func animate(steer: float, spin: float, braking := false) -> void:
+func animate(steer: float, spin: float, braking := false, load_g := Vector2.ZERO, speed := 0.0) -> void:
+	# A stiff suspension with short travel. Positive pitch lifts the nose.
+	chassis.rotation.x = clampf(load_g.x * 0.00065, -0.019, 0.012)
+	chassis.rotation.z = clampf(load_g.y * 0.00073, -0.025, 0.025)
+	chassis.position.y = -0.018 * smoothstep(8.0, 91.0, speed)
 	if braking != _braking:
 		_braking = braking
 		_leds.albedo_color = Color("#ff3028") if braking else Color("#9b1828")
 	for i in wheels.size():
-		var yaw := -steer if i % 2 == 0 else 0.0
+		var yaw := 0.0
+		# The inner front tyre follows a smaller radius than the outer one.
+		if i % 2 == 0:
+			var wheelbase := wheels[1].position.z - wheels[0].position.z
+			yaw = -atan2(wheelbase * sin(steer), wheelbase * cos(steer) - wheels[i].position.x * sin(steer))
 		var roll := Basis(Vector3.RIGHT, spin)
 		wheels[i].basis = Basis(Vector3.UP, yaw) * roll * Basis(Vector3.UP, PI if i < 2 else 0.0)

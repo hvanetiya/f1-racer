@@ -8,7 +8,9 @@ Monza's hand-fitted course references the [circuit operator](https://www.monzane
 
 ## Circuit data
 
-Mexico City, Interlagos, Austin and Suzuka were adapted from [f1-circuits](https://github.com/bacinger/f1-circuits) by Tomislav Bacinger. The data was projected into local metres, rotated, rounded, smoothed and scaled to the lap distances. Original identifiers are mx-1962, br-1940, us-2012 and jp-1962.
+Mexico City, Interlagos, Austin, Suzuka and the Red Bull Ring were adapted from [f1-circuits](https://github.com/bacinger/f1-circuits) by Tomislav Bacinger. The data was projected into local metres, rotated, rounded, smoothed and scaled to the lap distances. Original identifiers are mx-1962, br-1940, us-2012, jp-1962 and at-1969.
+
+The Spielberg layout uses the [Grand Prix lap length](https://www.formula1.com/en/information/austria-red-bull-ring-spielberg.1s7EC2bGta7o1thZkVPbbq). The elevation curve is an original approximation based on the circuit operator’s [lap description](https://www.redbullring.com/en/news/spectacular-a-flying-lap-at-the-red-bull-ring/) and [altitude and grade figures](https://www.redbullring.com/en/events-tickets/formula-1/formula-1-circuit/). Hills, forest textures, grandstands and structures are generated locally. No footage or artwork from other games is included.
 
 Copyright (c) 2019-2025 Tomislav Bacinger
 

@@ -10,14 +10,20 @@ const GAP := 5.65
 const WIDTH := 2.58
 
 class Rival:
-	var visual: Node3D
+	var visual: Formula
 	var speed := 0.0
 	var pace := 1.0
 	var progress := 0.0
 	var lane := 0.0
 	var target := 0.0
 	var passing := 0.0
+	var lateral_speed := 0.0
 	var wheel_angle := 0.0
+	var previous_angle := 0.0
+	var steer := 0.0
+	var previous_steer := 0.0
+	var load_forces := Vector2.ZERO
+	var previous_load := Vector2.ZERO
 	var previous := Transform3D.IDENTITY
 	var current := Transform3D.IDENTITY
 	var finished := false
@@ -89,7 +95,18 @@ func steering(input: float, delta: float) -> float:
 			freedom = maxf(freedom, 1.0 - smoothstep(GAP * 1.6, 23.0, separation))
 	_lane_hold = move_toward(_lane_hold, freedom, 6.0 * delta)
 	var lane := lerpf(line.lane_at(ahead), clampf(_lane, -line.LIMIT, line.LIMIT), _lane_hold)
-	return player.assisted_steering(input, route.point(ahead, lane), RaceCar.ASSIST_STRENGTH[assist])
+	var strength: float = RaceCar.ASSIST_STRENGTH[assist]
+	if assist == 1:
+		# Help a late turn-in on tight corners. The boost fades as soon
+		# as the driver steers and targets their own lane during a pass.
+		var road := route.direction(_last_distance)
+		var angle := road.angle_to(route.direction(ahead))
+		var sideways := player.velocity.dot(Vector2(-road.z, road.x))
+		var departure := smoothstep(4.0, 5.6, absf(_lane + 0.42 * sideways))
+		var need := maxf(departure, smoothstep(0.025, 0.14, angle))
+		need *= 1.0 - smoothstep(0.025, 0.18, absf(input))
+		strength = lerpf(strength, RaceCar.CORNER_HELP, need)
+	return player.assisted_steering(input, route.point(ahead, lane), strength)
 
 
 # Both aids act through the existing pedals. The braking envelope is independent
@@ -142,6 +159,9 @@ func reset() -> void:
 		ai.passing = 0.0
 		ai.finished = false
 		ai.braking = false
+		ai.lateral_speed = 0.0
+		ai.steer = 0.0
+		ai.load_forces = Vector2.ZERO
 		ai.wheel_angle = 0.0
 		_pose(ai, 0.0)
 		ai.previous = ai.current
@@ -204,12 +224,16 @@ func _decide(ai: Rival, delta: float) -> void:
 		ai.target = minf(ai.target, lead_speed + closing * 1.55)
 	elif not alongside and absf(ai.lane - ai.passing) < 0.3:
 		ai.passing = 0.0
-	var wanted := ai.passing if ai.passing != 0.0 else line.offset[index]
+	# Start the turn before the apex. Ease into and out of lane changes,
+	# limiting lateral acceleration and steering angle even at low speeds.
+	var wanted := ai.passing if ai.passing != 0.0 else line.lane_at(ai.progress + 0.22 * ai.speed)
 	if alongside and ai.passing == 0.0:
 		wanted = ai.lane
-	# Keep moving sideways at walking pace when boxed in behind a stopped car.
-	var rate := clampf(ai.speed * 0.24, 1.35, 4.8) if ai.passing != 0 else minf(4.8, ai.speed * 0.18)
-	ai.lane = move_toward(ai.lane, wanted, rate * delta)
+	var limit := minf(5.6, ai.speed * 0.20)
+	var desired := clampf((wanted - ai.lane) * 4.6, -limit, limit)
+	var rate := minf(14.0, ai.speed * 0.58)
+	ai.lateral_speed = clampf(move_toward(ai.lateral_speed, desired, rate * delta), -limit, limit)
+	ai.lane = clampf(ai.lane + ai.lateral_speed * delta, -5, 5)
 
 
 func update(distance: float, delta: float, complete: bool) -> void:
@@ -226,17 +250,27 @@ func update(distance: float, delta: float, complete: bool) -> void:
 		_decide(ai, delta)
 		var accel := minf(11.8 + ai.speed * 0.12, 800 / maxf(1, ai.speed)) * ai.pace
 		ai.braking = ai.target < ai.speed - 0.25
+		var previous_speed := ai.speed
+		accel += ai.current.basis.z.y * 9.81
 		ai.speed = move_toward(ai.speed, ai.target, delta * (accel if ai.target > ai.speed else 45.0))
-		ai.progress += ai.speed * delta
+		# The inside lane travels a shorter arc. Subtract the speed used
+		# to change lanes before converting tyre travel to centreline metres.
+		var index := roundi(wrapf(ai.progress, 0, route.length) / route.step) % route.count
+		var arc := clampf(1.0 - ai.lane * route.curvature(index), 0.65, 1.35)
+		var along := sqrt(maxf(0, ai.speed * ai.speed - ai.lateral_speed * ai.lateral_speed))
+		var start := ai.progress
+		ai.progress += along * delta / arc
 		if ai.progress >= route.length * laps:
 			ai.finished = true
 			ai.visual.hide()
 			continue
 		_contacts(ai, side)
+		# Resolve overlapping contacts without ever teleporting a car backwards.
+		ai.progress = clampf(ai.progress, start, start + along * delta / arc + 0.05)
 		var ahead := gap(progress, ai.progress)
 		if player.velocity.dot(Vector2(tangent.x, tangent.z)) > 22:
 			player.draft = maxf(player.draft, _tow(ahead, _lane - ai.lane))
-		_pose(ai, delta)
+		_pose(ai, delta, previous_speed)
 	rank = 1
 	for ai in rivals:
 		if ai.finished or ai.progress > progress:
@@ -248,7 +282,7 @@ func _contacts(ai: Rival, side: Vector3) -> void:
 	var ds := gap(progress, ai.progress)
 	var dx := ai.lane - _lane
 	if absf(ds) < GAP and absf(dx) < WIDTH:
-		if absf(ds) > 3.5:
+		if absf(ds) > 3.5 and absf(dx) < 2.15:
 			if ds > 0:
 				player.impact = maxf(player.impact, player.velocity.length() - ai.speed)
 				player.velocity = player.velocity.limit_length(ai.speed * 0.95)
@@ -259,6 +293,8 @@ func _contacts(ai: Rival, side: Vector3) -> void:
 		else:
 			var push := (WIDTH - absf(dx)) * (1 if dx >= 0 else -1)
 			ai.lane = clampf(ai.lane + push * 0.7, -5.0, 5.0)
+			if ai.lateral_speed * push < 0.0:
+				ai.lateral_speed *= 0.5
 			player.position -= side * push * 0.3
 			player.impact = maxf(player.impact, absf(push) * 7.0)
 	for other in rivals:
@@ -270,15 +306,26 @@ func _contacts(ai: Rival, side: Vector3) -> void:
 			ai.speed = minf(ai.speed, other.speed)
 
 
-func _pose(ai: Rival, dt: float) -> void:
+func _pose(ai: Rival, dt: float, previous_speed := 0.0) -> void:
 	ai.previous = ai.current
-	var front := route.direction(ai.progress + 3)
-	var back := route.direction(ai.progress - 3)
-	var forward := (front + back).normalized()
+	ai.previous_angle = ai.wheel_angle
+	ai.previous_load = ai.load_forces
+	ai.previous_steer = ai.steer
+	var tangent := (route.point(ai.progress + 2.5) - route.point(ai.progress - 2.5)).normalized()
+	var side := tangent.cross(Vector3.UP).normalized()
+	var slip := clampf(ai.lateral_speed / maxf(ai.speed, 0.5), -0.20, 0.20)
+	var forward := tangent * sqrt(1.0 - slip * slip) + side * slip
 	ai.current = Transform3D(Basis.looking_at(forward), route.point(ai.progress, ai.lane))
-	ai.wheel_angle = fmod(ai.wheel_angle - ai.speed * dt / RaceCar.WHEEL_RADIUS, TAU)
-	if absf(gap(progress, ai.progress)) < 65:
-		ai.visual.animate(-back.signed_angle_to(front, Vector3.UP) * 0.6, ai.wheel_angle, ai.braking)
+	if dt <= 0:
+		return
+	var distance := ai.current.origin.distance_to(ai.previous.origin)
+	ai.wheel_angle -= minf(distance, ai.speed * dt + 0.02) / RaceCar.WHEEL_RADIUS
+	var turn := -(-ai.previous.basis.z).signed_angle_to(forward, Vector3.UP)
+	var steer := atan((RaceCar.FRONT_ARM + RaceCar.REAR_ARM) * turn / maxf(distance, 0.02))
+	var blend := 1.0 - exp(-RaceCar.LOAD_RESPONSE * dt)
+	ai.steer = lerpf(ai.steer, clampf(steer, -0.35, 0.35), blend)
+	var forces := Vector2(ai.speed - previous_speed, turn * ai.speed) / dt
+	ai.load_forces = ai.load_forces.lerp(forces.limit_length(60.0), blend)
 
 
 func present(alpha: float) -> void:
@@ -289,3 +336,7 @@ func present(alpha: float) -> void:
 		ai.visual.visible = visible_now
 		if visible_now:
 			ai.visual.transform = ai.previous.interpolate_with(ai.current, alpha)
+			if absf(gap(progress, ai.progress)) < 85:
+				ai.visual.animate(lerpf(ai.previous_steer, ai.steer, alpha),
+					lerpf(ai.previous_angle, ai.wheel_angle, alpha), ai.braking,
+					ai.previous_load.lerp(ai.load_forces, alpha), ai.speed)

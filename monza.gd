@@ -4,6 +4,7 @@ const Route = preload("res://monza_route.gd")
 const RacingLine = preload("res://racing_line.gd")
 const Geometry = preload("res://geometry.gd")
 const Scenery = preload("res://monza_scenery.gd")
+const Spielberg = preload("res://spielberg.gd")
 const SECTION := 48 # 144 m batches for frustum and distance culling.
 const GRASS_GRIP := 0.52
 const GRAVEL_GRIP := 0.32
@@ -16,8 +17,9 @@ const GREEN := Color("#078456")
 const GRAVEL := Color("#c7ab82")
 const ARMCO := Color("#929eab")
 
-@export_range(0, 4) var selection := 0
+@export_range(0, 5) var selection := 0
 var high_quality := true
+var terrain: Spielberg
 var route: Route
 var line: RacingLine
 var distance := 0.0
@@ -30,11 +32,17 @@ func _ready() -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = 5793
 	var material := _grain(random)
-	var grass := Geometry.new()
-	grass.quad(Vector3(-3400, -0.04, 3400), Vector3(3400, -0.04, 3400),
-			Vector3(3400, -0.04, -3400), Vector3(-3400, -0.04, -3400), Color(["#598631", "#758b38", "#4a8641", "#8c903f", "#448248"][route.id]))
-	grass.bake(self, "GrassAndAsphalt", material)
 	var scenery := Scenery.new()
+	if selection == Route.SPIELBERG:
+		terrain = Spielberg.new()
+		terrain.build(self, route, material)
+		scenery.terrain = terrain
+	else:
+		var grass := Geometry.new()
+		var palette := ["#598631", "#758b38", "#4a8641", "#8c903f", "#448248"]
+		grass.quad(Vector3(-3400, -0.04, 3400), Vector3(3400, -0.04, 3400),
+			Vector3(3400, -0.04, -3400), Vector3(-3400, -0.04, -3400), Color(palette[route.id]))
+		grass.bake(self, "GrassAndAsphalt", material)
 	scenery.high_quality = high_quality
 	scenery.prepare(route)
 	for first in range(0, route.count, SECTION):
@@ -67,6 +75,10 @@ func check_rail(car: RaceCar, delta: float) -> void:
 	if lateral > limit - RaceCar.RAIL_CLEARANCE:
 		car.slide_along_rail(center, offset.normalized(), limit, delta)
 	car.position.y = route.height(distance)
+	if route.id == Route.SPIELBERG or route.id == 4:
+		var tangent := route.direction(distance)
+		var facing := Vector3(sin(car.heading), 0, -cos(car.heading))
+		car.road_angle = atan(tangent.y * facing.dot(tangent))
 
 
 func _grip(i: int, lateral: float, side: int, limit: float) -> float:
@@ -90,7 +102,7 @@ func _road(g, walls, i: int) -> void:
 		var a := line.offset[i]
 		var b := line.offset[j]
 		var braking_load := clampf((line.speed[i] - line.speed[j]) * 0.18, 0, 0.125)
-		var wear := ASPHALT.darkened(0.045 + braking_load)
+		var wear := ASPHALT.darkened(0.032 + braking_load * 0.59)
 		var start := left
 		var end := left
 		for k in 5:
@@ -120,7 +132,9 @@ func _road(g, walls, i: int) -> void:
 					g.quad(p, u, v, q, GRAVEL)
 				else:
 					g.quad(u, p, q, v, GRAVEL)
-		if high_quality and i % 4 == 0 and (route.gravel[i] or i < 100):
+		if terrain:
+			terrain.verge(g, route, i, s, a, b)
+		if high_quality and i % 4 == 0 and (route.gravel[i] or i < 100 or i > route.count - 55 or terrain):
 			var p := route.at(i, a * s, 1.05)
 			var q := route.at(i + 4, route.rail[(i + 4) % route.count][0 if s < 0 else 1] * s, 1.05)
 			# Catch fence posts and cables.
@@ -128,7 +142,7 @@ func _road(g, walls, i: int) -> void:
 			for h in [1.0, 2.1]:
 				var mid: Vector3 = (p + q) * 0.5 + Vector3.UP * h
 				walls.box(mid, Vector3(0.04, 0.04, p.distance_to(q)), ARMCO, Basis.looking_at(q - p))
-		if route.height(i * route.step) > 0 or route.height(j * route.step) > 0:
+		if route.id == 4 and (route.altitude[i] > 0 or route.altitude[j] > 0):
 			var top := route.at(i, s * a)
 			var end := route.at(j, s * b)
 			if route.gravel[i] != s:
@@ -137,6 +151,15 @@ func _road(g, walls, i: int) -> void:
 				var down := Vector3.UP * 0.99
 				walls.quad(route.at(i, -a) - down, route.at(j, -b) - down, end - down, top - down, ARMCO)
 			walls.quad(top, end, end - Vector3.UP, top - Vector3.UP, ARMCO)
+		# Drainage slots, reflectors and distance markers create close,
+		# regular motion cues along otherwise featureless straights.
+		if high_quality and i % 8 == 0 and not route.gravel[i]:
+			var axes := route.axes(i)
+			walls.box(route.at(i, s * (a - 0.06), 0.76), Vector3(0.08, 0.4, 0.19), WHITE, axes)
+			walls.box(route.at(i, s * (a - 0.09), 0.85), Vector3(0.08, 0.12, 0.22), RED, axes)
+			var start := route.at(i, s * (edge + 0.22), 0.002)
+			for slot in 4:
+				walls.box(start + axes.z * (slot * 0.13), Vector3(0.28, 0.012, 0.07), Color("#464e4a"), axes)
 		var start := route.at(i, a * s, -0.05)
 		var end := route.at(j, b * s, -0.05)
 		if s < 0:
@@ -156,19 +179,33 @@ func _wall(g, a: Vector3, b: Vector3, i: int) -> void:
 	var color := ARMCO
 	if route.gravel[i] or i < 106 or i > route.count - 45:
 		color = Color(Route.Data.FLAGS[route.id][(i / 4) % 3])
-	g.quad(a, a + up, b + up, b, color)
+	if high_quality:
+		var base := color.darkened(0.32)
+		g.quad(a, a + up * 0.19, b + up * 0.19, b, base)
+		g.quad(a + up * 0.19, a + up, b + up, b + up * 0.19, color)
+		if color == ARMCO:
+			for h in [0.35, 0.67]:
+				var lip := up.cross(a.direction_to(b)) * 0.055
+				g.quad(a + h*up, a + h*up + lip + up*0.1, b + h*up + lip + up*0.1, b + h*up, base)
+	else:
+		g.quad(a, a + up, b + up, b, color)
 	g.quad(a + up, a + up * 1.12, b + up * 1.12, b + up, Color("#34414a"))
 
 
 func _grain(random: RandomNumberGenerator) -> StandardMaterial3D:
-	var image := Image.create(128, 128, false, Image.FORMAT_RGB8)
-	for y in 128:
-		for x in 128:
-			var shade := random.randf_range(0.74, 1.0) + 0.025 * sin(TAU * x / 32) * cos(TAU * y / 16)
+	var size := 256 if high_quality else 128
+	var image := Image.create(size, size, false, Image.FORMAT_RGB8)
+	for y in size:
+		for x in size:
+			var grain := random.randf_range(0.74, 1.0)
+			var shade := grain + 0.03 * sin(TAU * x / size) * cos(TAU * y / (size / 2))
+			if high_quality and random.randf() < 0.045:
+				shade *= 0.71
 			image.set_pixel(x, y, Color(shade, shade, shade))
 	image.generate_mipmaps()
 	var material := StandardMaterial3D.new()
 	material.albedo_texture = ImageTexture.create_from_image(image)
 	if high_quality:
+		material.roughness = 0.78
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return material

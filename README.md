@@ -30,8 +30,9 @@ braking, Limit speed assist and a visible racing line.
   Tap **+** for a quicker response or **−** for finer control. Full lock ranges
   from 15° to 60° and starts at 35°. The dial shows tilt and steering input
   before assists and speed limits. Drag it to try the curve without sensors.
-- **Steering** helps aim through bends. Light gives smaller corrections.
-  Strong gives more help. Both relax the pull toward the racing line when
+- **Steering** helps aim through bends. Light gives extra help on tight
+  turns and near the edge when you give very little input. Strong also
+  guides you through gentler bends. Both relax the pull toward the racing line when
   you change lanes or run alongside a rival. Off gives you full control.
 - **Brake** slows the car for approaching corners. Light applies partial
   braking. Strong starts earlier and can use full pressure. You can always
@@ -64,9 +65,12 @@ doesn't guarantee the fastest possible time.
 | Interlagos | 4,309 |
 | Austin | 5,513 |
 | Suzuka | 5,807 |
+| Red Bull Ring | 4,318 |
 
-These are approximate layouts. The roads are flat apart from Suzuka's
-overpass. Pit buildings, grandstands, trees, landmarks, kerbs and run-off
+These are approximate layouts. The Red Bull Ring in Spielberg has a
+65 m elevation range with a climb to Turn 3 and a downhill run to Turn 4.
+Its height profile is hand-shaped. Lap distances are measured in plan view.
+The other courses are flat apart from Suzuka's overpass. Pit buildings, grandstands, trees, landmarks, kerbs and run-off
 are stylised. See [CREDITS.md](CREDITS.md) for sources and licensing.
 The original test oval remains available separately in `oval.tscn`.
 
@@ -77,10 +81,18 @@ pit strategy. Sounds are synthesized.
 
 ## Graphics and testing
 
-Low is the Android default. It uses 70% 3D resolution, shorter draw distance,
-fewer trees, simpler shadows and no MSAA. High adds 2× MSAA, denser trees,
-longer shadows, tyre marks and higher resolution. The frame cap is 60 FPS. Device
-performance depends on hardware and requires physical testing.
+The chase camera lowers and widens at speed, looks through corners and
+rises under braking. Both player and rivals lean under load. Rival cars
+steer into lane changes and their wheels turn with distance travelled.
+
+High is the default on desktop and on Android when the driver reports
+Adreno 750. You can choose either graphics setting on any device. High
+adds 2× MSAA, more detailed shadows, textured foliage, tyre marks and
+subtle motion blur on the outer quarters of the screen at speed. The HUD
+and centre stay sharp. High caps the 3D image at about 2.55 million pixels.
+Low uses up to 70% resolution, a shorter draw distance, fewer trees,
+simpler shadows and no MSAA or edge blur. Both target 60 FPS. Sustained
+performance needs a physical phone test.
 
 Run these commands from the project root with Godot 4.3 on the PATH.
 
@@ -93,7 +105,9 @@ The smoke test checks timing gates, automatic shifts, grip, brake priority,
 grid order and touch controls. On each circuit it compares predicted lap
 times against the centreline, then drives solo laps using both
 scripted pedals and automatic gas and braking. It checks simulated tilt,
-overtaking, steering jumps and excursions.
+overtaking, steering jumps and excursions. A six-car Red Bull Ring lap
+also checks grade, camera motion, steering assistance, rival orientation
+and body movement under braking.
 It does not measure GPU performance or validate sensor calibration.
 
 ## Android build

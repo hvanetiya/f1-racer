@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Spielberg = preload("res://spielberg.gd")
+const Foliage = preload("res://foliage.gd")
 const Geometry = preload("res://geometry.gd")
 const Route = preload("res://monza_route.gd")
 const WHITE := Color("#f4f4ef")
@@ -15,6 +17,7 @@ const BRAKING := [[912, -1], [2109, 1], [2469, -1], [2832, -1], [3909, 1], [5073
 
 var high_quality := true
 var _tree: ArrayMesh
+var terrain: Spielberg
 
 
 # One shared, faceted tree, instanced in cullable groups along both sides.
@@ -23,13 +26,6 @@ func _tree_mesh() -> ArrayMesh:
 	var up := Vector3.UP
 	g.tube(Vector3.ZERO, up * 5, 0.34, 0.24, Color("#634638"), 4)
 	_canopy(g, Vector3(0, 7.9, 0), 4.05, 0.0)
-	if high_quality:
-		for j in 3:
-			var angle := j * 2.09
-			var offset := Vector3(cos(angle), 0, sin(angle)) * 2.54
-			var centre := offset + up * (5.34 + j * 0.92)
-			g.tube(up * 2.1, centre, 0.14, 0.05, Color("#584331"), 4)
-			_canopy(g, centre, 2.36, angle)
 	return g.mesh()
 
 
@@ -48,9 +44,38 @@ func _canopy(g, centre: Vector3, radius: float, phase: float) -> void:
 		g.triangle(centre + Vector3.UP * radius, top[i - 1], top[i], Color("#78a73a").darkened(shade))
 
 
+# Staggered rings of branches break up the silhouettes against the sky.
+func _spruce() -> ArrayMesh:
+	var g := Geometry.new()
+	g.tube(Vector3.DOWN, Vector3.UP * 9, 0.27, 0.1, Color("#544536"), 5)
+	var layers := 3
+	var sides := 7
+	for layer in layers:
+		var f := float(layer) / layers
+		var base := Vector3.UP * (1.2 + 10.0 * f)
+		var top := base + Vector3.UP * (6.5 - 2.0 * f)
+		var ring := PackedVector3Array()
+		for j in sides:
+			var ray := Vector3.RIGHT.rotated(Vector3.UP, j * TAU / sides + layer * 0.88)
+			var size := (3.65 - 2.94 * f) * (1.0 if j % 2 else 0.7)
+			ring.append(base + ray * size + Vector3.UP * (0.42 * sin(j * 7.1 + layer)))
+		for j in sides:
+			var color := Color("#123930").lerp(Color("#497341"), f).darkened(0.09 * (1 + cos(j * 4.0)))
+			g.triangle(top, ring[j - 1], ring[j], color)
+			g.triangle(base + Vector3.DOWN * 0.42, ring[j], ring[j-1], Color("#142f29"))
+	return g.mesh()
+
+
 func prepare(route: Route) -> void:
-	_tree = _tree_mesh()
-	if route.id == 0:
+	if high_quality:
+		_tree = Foliage.mesh(terrain != null)
+	else:
+		_tree = _spruce() if terrain else _tree_mesh()
+	if terrain:
+		route.braking = [[330, -1], [1274, -1], [2086, -1], [2580, 1], [2910, 1], [3650, -1], [3884, -1]]
+		route.stands = [[4240, -1], [4310, -1], [61, -1], [130, -1], [465, -1], [539, -1],
+			[1160, -1], [1230, -1], [2000, -1], [3420, -1], [3490, -1], [3780, -1]]
+	elif route.id == 0:
 		route.braking = BRAKING
 		route.stands = STANDS
 	else:
@@ -70,14 +95,19 @@ func woodland(parent: Node3D, route: Route, first: int, last: int, rng: RandomNu
 			for stand in route.stands:
 				if stand[1] == s and absf(metres - stand[0]) < 48:
 					clear = true
-			for row in 2:
+			var meadow := terrain and s > 0 and (metres < 1060 or metres > 3170)
+			for row in (3 if terrain and high_quality else 2):
+				if meadow and row < 2:
+					continue
 				if not high_quality and row == 1 and i % 6 != 0:
 					continue
-				if row == 0 and clear:
+				if clear and (row == 0 or (terrain and row == 1 and s > 0)):
 					continue
 				var depth := rng.randf_range(7, 16) if row == 0 else rng.randf_range(31, 49)
 				var p := route.at(i + row, s * (offset + depth), -0.1)
-				p.y = -0.1
+				if row == 2:
+					p = route.at(i, s * (offset + rng.randf_range(68, 104)))
+				p.y = terrain.ground(p) - 0.35 if terrain else -0.1
 				# Inside normals can cross the next apex at tight chicanes.
 				if route.id != 0 or (metres > 810 and metres < 1080) or (metres > 2010 and metres < 2250):
 					var pos := Vector2(p.x, p.z)
@@ -87,7 +117,7 @@ func woodland(parent: Node3D, route: Route, first: int, last: int, rng: RandomNu
 					var limit := rails.y if gap.dot(route.right[nearest]) > 0 else rails.x
 					if gap.length() < limit + 7:
 						continue
-				var scale := rng.randf_range(0.82, 1.44) + row * 0.38
+				var scale := rng.randf_range(0.78, 1.31) + row * 0.32
 				var axes := Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3.ONE * scale)
 				placements.append(Transform3D(axes, p))
 	if placements.is_empty():
@@ -109,7 +139,7 @@ func woodland(parent: Node3D, route: Route, first: int, last: int, rng: RandomNu
 
 func landmarks(parent: Node3D, route: Route) -> void:
 	_finish(parent, route)
-	_pits(parent)
+	_pits(parent, route)
 	_local_landmarks(parent, route)
 	if route.id == 4:
 		var supports := Geometry.new()
@@ -133,15 +163,18 @@ func landmarks(parent: Node3D, route: Route) -> void:
 		var i := roundi(stand[0] / route.step)
 		var s: int = stand[1]
 		var offset := route.rail[i].x if s < 0 else route.rail[i].y
-		_grandstand(parent, route.at(i, s * (offset + 6)), route.axes(i), s)
+		var axes := route.axes(i)
+		if terrain:
+			axes = Basis.looking_at(route.direction(i * route.step))
+		_grandstand(parent, route.at(i, s * (offset + 6)), axes, s)
 	for zone in route.braking:
 		var signs := Geometry.new()
 		for distance in [200, 150, 100, 50]:
 			var i := roundi((zone[0] - distance) / route.step)
 			var axes := route.axes(i)
-			var base := route.at(i, zone[1] * (route.rail[i][0 if zone[1] < 0 else 1] + 0.2), 1.85)
+			var base := route.at(i, zone[1] * (route.rail[i][0 if zone[1] < 0 else 1] - 0.82), 2.25)
 			signs.box(base, Vector3(2.4, 1.25, 0.1), WHITE, axes)
-			signs.box(base - Vector3.UP * 0.9, Vector3(0.14, 1.8, 0.14), DARK, axes)
+			signs.box(base - Vector3.UP * 0.9 - axes.z * 0.15, Vector3(0.14, 1.8, 0.14), DARK, axes)
 			_label(parent, str(distance), base + axes.z * 0.065, axes, DARK, 0.016)
 		signs.bake(parent, "BrakingBoards")
 
@@ -173,11 +206,16 @@ func _finish(parent: Node3D, route: Route) -> void:
 			for x in [-1.4, 1.4]:
 				g.box(p + Vector3(x, 0, 0.58), Vector3(0.1, 0.01, 1.16), WHITE)
 		for j in 3:
-			g.box(Vector3(8.2 * s + j - 1, 6.38, 0.39), Vector3(1, 1.35, 0.06), Color(Route.Data.FLAGS[route.id][j]))
+			var center := Vector3(9.8 * s + j - 1, 6.38, 0.39)
+			var size := Vector3(1, 1.35, 0.06)
+			if route.id == Route.SPIELBERG:
+				center = Vector3(s * 9.8, 6.38 + (j-1) * 0.45, 0.39)
+				size = Vector3(2.55, 0.45, 0.06)
+			g.box(center, size, Color(Route.Data.FLAGS[route.id][j]))
 	g.box(Vector3(0, 6.38, 0), Vector3(24.6, 2.28, 0.7), DARK)
 	g.box(Vector3(0, 7.55, 0), Vector3(24.65, 0.15, 0.77), RED)
 	g.box(Vector3(0, 5.22, 0), Vector3(24.65, 0.12, 0.77), SILVER)
-	_label(parent, route.title.to_upper(), Vector3(0, 6.38, 0.38), Basis.IDENTITY, WHITE, 0.031)
+	_label(parent, route.title.to_upper(), Vector3(0, 6.38, 0.38), Basis.IDENTITY, WHITE, 0.025 if route.title.length() > 10 else 0.031)
 	g.bake(parent, "TimingLine")
 
 
@@ -185,6 +223,8 @@ func _grandstand(parent: Node3D, start: Vector3, axes: Basis, side: int) -> void
 	var g := Geometry.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(start)
+	if terrain:
+		g.box(start + axes * Vector3(side * 4, -2.4, 0), Vector3(9, 5.4, 62), Color("#46514a"), axes)
 	var shirts := [RED, RED, WHITE, DARK, Color("#ffc031"), Color("#3866af")]
 	for row in 10:
 		var h := 1.25 + row * 0.61
@@ -212,7 +252,7 @@ func _grandstand(parent: Node3D, start: Vector3, axes: Basis, side: int) -> void
 	g.bake(parent, "Grandstand")
 
 
-func _pits(parent: Node3D) -> void:
+func _pits(parent: Node3D, route: Route) -> void:
 	var g := Geometry.new()
 	g.box(Vector3(18, -0.02, -82), Vector3(10, 0.04, 260), Color("#656a71"))
 	g.box(Vector3(14.4, 0.01, -82), Vector3(0.18, 0.02, 260), WHITE)
@@ -221,9 +261,22 @@ func _pits(parent: Node3D) -> void:
 		var z := 34.0 - i * 8.0
 		g.box(Vector3(22.95, 2.1, z), Vector3(0.25, 4.2, 7.2), SILVER)
 		g.box(Vector3(22.9, 6.7, z), Vector3(0.32, 2.3, 7.7), Color("#41607a"))
-		g.box(Vector3(22.75, 4.55, z), Vector3(0.6, 0.52, 7.98), [GREEN, WHITE, RED][i % 3])
+		g.box(Vector3(22.75, 4.55, z), Vector3(0.6, 0.52, 7.98), Color(Route.Data.FLAGS[route.id][i % 3]))
+		if high_quality:
+			for beam in 4:
+				g.box(Vector3(22.68, 6.71, z + 2 * beam - 3.0), Vector3(0.12, 2.3, 0.09), SILVER)
+			g.box(Vector3(22.69, 2.1, z + 3.7), Vector3(0.28, 4.2, 0.4), DARK)
+			g.box(Vector3(21, 5.64, z), Vector3(0.05, 0.08, 8), SILVER)
+			g.box(Vector3(21, 5.24, z), Vector3(0.06, 0.84, 0.06), SILVER)
 	for h in [5.0, 8.2]:
 		g.box(Vector3(28, h, -82), Vector3(17, 0.42, 242), WHITE)
+	if terrain:
+		g.box(Vector3(24, -1.6, -82), Vector3(22, 3.2, 260), SILVER)
+		for bay in 10:
+			var z := 26.0 - bay * 24.0
+			for side in [-1, 1]:
+				g.box(Vector3(27, 9.8, z+side*6), Vector3(21, 0.37, 12.45), WHITE, Basis(Vector3.RIGHT, side * 0.26))
+			g.tube(Vector3(23, 8, z), Vector3(17, 11.3, z), 0.21, 0.09, SILVER)
 	g.bake(parent, "PitBuilding")
 
 
@@ -271,4 +324,16 @@ func _local_landmarks(parent: Node3D, route: Route) -> void:
 				g.tube(pivot, p, 0.13, 0.13, WHITE, 4)
 				g.tube(p, q, 0.42, 0.42, RED, 5)
 				g.box(p, Vector3(2.7, 3.4, 3), [RED, WHITE, Color("#3789ae")][i % 3])
+		Route.SPIELBERG:
+			# Open steel arch in the infield, seen across the long climb.
+			var base := route.point(738, 79)
+			base.y = terrain.ground(base)
+			for i in 24:
+				var a := PI * i / 24.0
+				var b := PI * (i + 1) / 24.0
+				var p := base + Vector3(32*cos(a), 39*sin(a) - 3, 0)
+				var q := base + Vector3(32*cos(b), 39*sin(b) - 3, 0)
+				g.tube(p, q, 1.1, 1.1, SILVER)
+				g.tube(p + Vector3.BACK*3, q + Vector3.BACK*3, 1.1, 1.1, DARK)
+				g.tube(p, q + Vector3.BACK*3, 0.33, 0.33, WHITE, 4)
 	g.bake(parent, "Landmark")

@@ -7,7 +7,7 @@ const Route = preload("res://monza_route.gd")
 const Data = preload("res://circuits.gd")
 const MUTED := Color("#a9b5c8")
 const BORDER := Color("#303c4e")
-const COUNTRIES := ["ITALY", "MEXICO", "BRAZIL", "UNITED STATES", "JAPAN"]
+const COUNTRIES := ["ITALY", "MEXICO", "BRAZIL", "UNITED STATES", "JAPAN", "AUSTRIA"]
 
 var selected := 0
 var laps := 3
@@ -15,7 +15,7 @@ var difficulty := 1
 var summary := ""
 var speed_label := ""
 var aids_button: Button
-var high_quality := not OS.has_feature("android")
+var high_quality := not OS.has_feature("android") or _fast_gpu(RenderingServer.get_video_adapter_name())
 var _quality: Array[Button] = []
 var loading := false
 var _launch: Button
@@ -24,7 +24,14 @@ var _levels: Array[Button] = []
 var _maps: Array[PackedVector2Array] = []
 
 
+# Qualcomm drivers report both "Adreno 750" and "Adreno (TM) 750".
+static func _fast_gpu(adapter: String) -> bool:
+	var name := adapter.to_lower()
+	return "adreno" in name and "750" in name
+
+
 func _ready() -> void:
+	var pitch := 1196.0 / Data.NAMES.size()
 	for i in Data.NAMES.size():
 		var route := Route.new(i)
 		var bounds := Rect2()
@@ -37,7 +44,7 @@ func _ready() -> void:
 			outline.append(Vector2(376, 398) + Vector2(-p.y, p.x) * factor)
 		outline.append(outline[0])
 		_maps.append(outline)
-		_tracks.append(_button(Data.NAMES[i], Rect2(48 + 239*i, 111, 227, 59), _select.bind(i)))
+		_tracks.append(_button(Data.NAMES[i], Rect2(48 + pitch*i, 111, pitch - 12, 59), _select.bind(i)))
 	_button("−", Rect2(782, 291, 70, 56), _adjust.bind(-1), 29)
 	_button("+", Rect2(1122, 291, 70, 56), _adjust.bind(1), 28)
 	for i in 3:
@@ -113,7 +120,8 @@ func _draw() -> void:
 	for y in range(302, 495, 32):
 		draw_line(Vector2(80, y), Vector2(672, y), Color("#242f3f"))
 	for i in 3:
-		draw_rect(Rect2(82 + i * 12, 230, 12, 24), Color(Data.FLAGS[selected][i]))
+		var stripe := Rect2(82, 230 + 8*i, 36, 8) if selected == Route.SPIELBERG else Rect2(82 + i * 12, 230, 12, 24)
+		draw_rect(stripe, Color(Data.FLAGS[selected][i]))
 	_text(132, 249, COUNTRIES[selected], 16, MUTED)
 	_text(80, 290, Data.NAMES[selected], 32)
 	_text(557, 252, "%.3f km" % (Data.LENGTHS[selected] / 1000), 20)

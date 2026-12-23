@@ -6,6 +6,18 @@ const HALF_WIDTH := 6.0
 const KERB := 1.15
 const LINE := Vector2(0, 300)
 const CELL := 48.0
+const SPIELBERG := 5
+# Approximate distance, altitude above grid, gradient. Hermite interpolation
+# keeps the road tangent continuous through the crests and across the line.
+const PROFILE := [
+	Vector3(0, 0, 0), Vector3(124, 0, 0), Vector3(235, 7, 0.10),
+	Vector3(345, 14, 0), Vector3(566, 10, 0), Vector3(875, 28, 0.044),
+	Vector3(1080, 43, 0.11), Vector3(1230, 60, 0.12), Vector3(1310, 65, 0),
+	Vector3(1550, 49, -0.091), Vector3(1810, 34, -0.025), Vector3(2110, 19, -0.04),
+	Vector3(2330, 12, 0), Vector3(2660, 21, 0.028), Vector3(3010, 30, 0),
+	Vector3(3460, 25, -0.018), Vector3(3650, 17, -0.072),
+	Vector3(3875, 3, -0.027), Vector3(4110, 0, 0), Vector3(4318, 0, 0)
+]
 
 # Entry and exit distances for kerbs, run-off and gravel.
 # Positive side = right. Gravel goes on the outside of the bend.
@@ -30,6 +42,7 @@ var center := PackedVector2Array()
 var right := PackedVector2Array()
 var rail := PackedVector2Array() # Left and right offsets, both positive.
 var gravel := PackedInt32Array()
+var altitude := PackedFloat32Array()
 var _path := Curve2D.new()
 var _cells := {}
 
@@ -142,6 +155,7 @@ func _sample() -> void:
 	for i in count:
 		var tangent := (center[(i + 1) % count] - center[i - 1]).normalized()
 		right.append(Vector2(-tangent.y, tangent.x))
+		altitude.append(_elevation(i * step))
 		if id == 0:
 			_set_runoff(i * step)
 		else:
@@ -166,6 +180,20 @@ func _corner(i: int) -> void:
 
 
 func height(metres: float) -> float:
+	var sample := wrapf(metres, 0, length) / step
+	var i := floori(sample)
+	return lerpf(altitude[i], altitude[(i + 1) % count], sample - i)
+
+
+func _elevation(metres: float) -> float:
+	if id == SPIELBERG:
+		for i in range(1, PROFILE.size()):
+			var b: Vector3 = PROFILE[i]
+			if metres <= b.x:
+				var a: Vector3 = PROFILE[i - 1]
+				var span := b.x - a.x
+				var t := (metres - a.x) / span
+				return lerpf(a.y, b.y, smoothstep(0, 1, t)) + span * t * (1 - t) * ((1 - t) * a.z - t * b.z)
 	if id != 4:
 		return 0.0
 	# Suzuka's back straight crosses above the Degner exit.
@@ -209,7 +237,7 @@ func direction(metres: float) -> Vector3:
 func at(i: int, offset := 0.0, height := 0.0) -> Vector3:
 	i = posmod(i, count)
 	var p := center[i] + right[i] * offset
-	return Vector3(p.x, height + self.height(i * step), p.y)
+	return Vector3(p.x, height + altitude[i], p.y)
 
 
 func axes(i: int) -> Basis:

@@ -32,12 +32,14 @@ func _run() -> void:
 	app.aids.save_path = ""
 	root.add_child(app)
 	await process_frame
+	_check(app.setup._fast_gpu("Adreno (TM) 750"), "Adreno 750 defaults to High")
+	_check(not app.setup._fast_gpu("Adreno 610"), "Keep low default on older GPUs")
 	app.setup.laps = 1
-	for selection in 5:
+	for selection in app.setup.Data.NAMES.size():
 		app.setup._select(selection)
 		app.setup._preset(selection % 2)
-		var assist: int = [2, 0, 1, 0, 2][selection]
-		var visible := selection in [0, 1, 4]
+		var assist: int = [2, 0, 1, 0, 2, 2][selection]
+		var visible: bool = selection in [0, 1, 4, 5]
 		_tap(app.setup.aids_button.get_global_rect().get_center())
 		_check(app.aids.visible, "Driving aids screen")
 		_tap(app.aids.buttons[0][assist].get_global_rect().get_center())
@@ -85,6 +87,8 @@ func _run() -> void:
 			_test_pedals(game.race)
 			_test_pass(game.race)
 			game._restart()
+		if selection == Race.Route.SPIELBERG:
+			_test_spielberg(game)
 		_drive_lap(game, false)
 		game._restart()
 		_drive_lap(game, true)
@@ -246,3 +250,55 @@ func _drive_lap(game, automatic: bool) -> void:
 			break
 	_check(race.progress >= route.length, route.title + " lap incomplete")
 	race.assist = saved
+
+
+# Run a full field on the hills with the default aids, only holding gas.
+func _test_spielberg(game) -> void:
+	var race: Race = game.race
+	var route := race.route
+	var car := race.player
+	_check(route.length == 4318 and absf(route.height(1310) - 65.0) < 0.01, "Austrian summit")
+	_check(route.height(-1) == route.height(1), "Seam at start line")
+	for i in route.count:
+		var grade := (route.altitude[i] - route.altitude[i-1]) / route.step
+		_check(grade >= -0.094 and grade <= 0.121, "Grade outside circuit bounds")
+	var saved := Vector3i(race.assist, race.brake_assist, race.speed_assist)
+	race.assist = 1
+	race.brake_assist = 2
+	race.speed_assist = 1
+	race.countdown = 0
+	var seen_speed := false
+	var seen_dive := false
+	var seen_pass := false
+	var last_yaw: float = game.camera.rotation.y
+	for tick in 6000:
+		var steer := race.steering(0, DT)
+		var pedals := race.pedals(1, 0)
+		car.set_controls(steer, pedals.x, pedals.y)
+		car.advance(DT)
+		game.circuit.check_rail(car, DT)
+		race.update(game.circuit.distance, DT, false)
+		car.present(1.0)
+		game.chase.follow(game.camera, car, route, game.circuit.distance, DT)
+		var yaw: float = game.camera.rotation.y
+		_check(absf(angle_difference(last_yaw, yaw)) < 0.09, "Camera yaw jump")
+		last_yaw = yaw
+		_check(game.camera.position.y - car.position.y > 0.75, "Camera below hillside")
+		_check(car.surface_grip == 1.0, "Austria default assist ran wide at " + str(race.progress))
+		seen_speed = seen_speed or (game.camera.fov > 61 and game.chase._edges[0].visible)
+		seen_dive = seen_dive or car.model.chassis.rotation.x < -0.012
+		for ai in race.rivals:
+			var travel := ai.current.origin - ai.previous.origin
+			if travel.length() > 0.2:
+				_check(travel.dot(-ai.current.basis.z) > 0, "Rival slid backwards")
+			if absf(ai.lateral_speed) > 2.0 and ai.speed > 25 and travel.length() > 0.2:
+				seen_pass = true
+				_check(travel.angle_to(-ai.current.basis.z) < 0.15, "Rival heading during pass")
+		if race.progress >= route.length:
+			break
+	_check(race.progress >= route.length and seen_pass and seen_speed and seen_dive, "Traffic lap")
+	race.assist = saved.x
+	race.brake_assist = saved.y
+	race.speed_assist = saved.z
+	game._restart()
+	_check(is_equal_approx(game.camera.fov, Car.CAMERA_FOV) and not game.chase._edges[0].visible, "Reset chase")

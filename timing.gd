@@ -170,7 +170,8 @@ func _draw() -> void:
 	draw_circle(marker, 4.5, ACCENT)
 	draw_line(Vector2(118, 40), Vector2(118, 128), Color("#ffffff36"))
 	for i in 3:
-		draw_rect(Rect2(135 + i * 7, 42, 7, 13), Color(Route.Data.FLAGS[route.id][i]))
+		var stripe := Rect2(135, 42 + i*4, 21, 4) if route.id == Route.SPIELBERG else Rect2(135 + i * 7, 42, 7, 13)
+		draw_rect(stripe, Color(Route.Data.FLAGS[route.id][i]))
 	_text(Vector2(164, 55), route.title.to_upper(), 14, Color.WHITE)
 	_text(Vector2(135, 79), "LAP %d/%d     P%d/%d" % [clampi(lap, 1, race.laps), race.laps, race.rank, Race.GRID_SIZE], 13, ACCENT)
 	_text(Vector2(134, 104), _time(elapsed), 25, Color.WHITE)

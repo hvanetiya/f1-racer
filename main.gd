@@ -16,15 +16,15 @@ const CircuitTrack = preload("res://monza.gd")
 
 var sound := preload("res://race_audio.gd").new()
 var race := preload("res://race.gd").new()
-var _camera_yaw := 0.0
-var _pullback := 0.0
+var chase := preload("res://chase_camera.gd").new()
 
 
 func _ready() -> void:
 	add_child(sound)
-	camera.fov = RaceCar.CAMERA_FOV
 	if circuit is CircuitTrack:
 		_daylight(circuit.high_quality, circuit.selection)
+		if circuit.high_quality:
+			chase.install_edges($HUD)
 		add_child(race)
 		race.setup(circuit.route, car, circuit.line)
 		timing.setup(circuit.route, race)
@@ -74,8 +74,6 @@ func _restart() -> void:
 	controls.reset()
 	race.reset()
 	circuit.distance = circuit.route.length + race.progress
-	_camera_yaw = 0.0
-	_pullback = 0.0
 	circuit.check_rail(car, 0.0)
 	timing.reset(circuit.distance)
 	_process(0.0)
@@ -122,37 +120,33 @@ func _process(delta: float) -> void:
 			alpha = 1.0
 		race.present(alpha)
 	car.present(alpha)
-	if circuit is CircuitTrack and circuit.route.id == 4:
-		var slope: Vector3 = circuit.route.direction(circuit.distance)
-		var facing := Vector3.FORWARD.rotated(Vector3.UP, car.model.rotation.y)
-		car.model.rotation.x = asin(slope.y) * facing.dot(slope)
-	var blend := 1.0 - exp(-RaceCar.CAMERA_RESPONSE * delta)
-	_camera_yaw = lerp_angle(_camera_yaw, car.model.rotation.y, blend)
-	var behind := Vector3.BACK.rotated(Vector3.UP, _camera_yaw)
-	_pullback = lerpf(_pullback, minf(car.velocity.length() / 95.0, 1.0), 1.0 - exp(-3.0 * delta))
-	camera.position = car.model.global_position + behind * (RaceCar.CAMERA_DISTANCE + _pullback)
-	camera.position.y += RaceCar.CAMERA_HEIGHT + 0.42 * _pullback
-	camera.rotation = Vector3(RaceCar.CAMERA_PITCH, _camera_yaw, 0)
+	if circuit is CircuitTrack:
+		chase.follow(camera, car, circuit.route, circuit.distance, delta)
+	else:
+		chase.follow(camera, car, null, 0, delta)
 
 
 func _daylight(high: bool, track: int) -> void:
 	var viewport := get_viewport()
-	var mobile := OS.has_feature("android")
-	viewport.scaling_3d_scale = (0.9 if mobile else 1.0) if high else 0.70
+	# Cap 3D pixel count on QHD phones. HUD and steering stay native.
+	var pixels := viewport.get_visible_rect().size * viewport.get_screen_transform().get_scale()
+	var scale := sqrt(2550000.0 / maxf(1.0, pixels.x * pixels.y))
+	viewport.scaling_3d_scale = minf(scale, 1.0) if high else minf(0.70, scale * 0.72)
 	viewport.msaa_3d = Viewport.MSAA_2X if high else Viewport.MSAA_DISABLED
-	camera.far = 335.0 if high else 215.0
+	camera.far = 480.0 if high else 215.0
 	var sun: DirectionalLight3D = $Sun
-	sun.rotation_degrees = Vector3([-39, -54, -45, -31, -38][track], 51, 0)
+	sun.rotation_degrees = Vector3([-39, -54, -45, -31, -38, -29][track], 51, 0)
 	sun.light_energy = 1.34
-	sun.light_color = Color(["fff0d9", "fff4df", "fff1de", "ffdaa7", "fff1db"][track])
-	sun.directional_shadow_max_distance = 52.0 if high else 23.0
+	sun.light_color = Color(["fff0d9", "fff4df", "fff1de", "ffdaa7", "fff1db", "ffe6bc"][track])
+	RenderingServer.directional_shadow_atlas_set_size(2048 if high else 1024, true)
+	sun.directional_shadow_max_distance = 62.0 if high else 23.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if high else DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.shadow_blur = 1.3 if high else 0.7
 	sun.shadow_bias = 0.05
 	var env: Environment = $Daylight.environment
 	env.ambient_light_color = Color("#d9e3f5")
 	env.ambient_light_energy = 0.46
-	env.fog_density = 0.00165 if high else 0.0035
+	env.fog_density = 0.00128 if high else 0.0035
 	env.fog_light_color = Color("#e6dbc9" if track == 3 else "#cfdfeb")
 	var noise := FastNoiseLite.new()
 	noise.seed = 83 + track
@@ -166,7 +160,7 @@ func _daylight(high: bool, track: int) -> void:
 	var sky := ShaderMaterial.new()
 	sky.shader = preload("res://sky.gdshader")
 	sky.set_shader_parameter("weather", cloud)
-	sky.set_shader_parameter("hills", [0.075, 0.13, 0.09, 0.055, 0.10][track])
+	sky.set_shader_parameter("hills", [0.075, 0.13, 0.09, 0.055, 0.10, 0.245][track])
 	if track == 3:
 		sky.set_shader_parameter("horizon", Color("#ffd5ab"))
 		sky.set_shader_parameter("zenith", Color("#32588e"))

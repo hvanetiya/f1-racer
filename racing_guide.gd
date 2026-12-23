@@ -19,8 +19,8 @@ func _init(plan: RacingLine) -> void:
 	var g := Geometry.new()
 	var nose := Vector3(0, 0, -1.35)
 	var tail := Vector3(0, 0, 0.15)
-	var left := Vector3(-0.68, 0, -0.27)
-	var right := Vector3(0.68, 0, -0.27)
+	var left := Vector3(-0.55, 0, -0.27)
+	var right := Vector3(0.55, 0, -0.27)
 	g.quad(left + Vector3.BACK * 1.5, tail, nose, left, Color.WHITE)
 	g.quad(tail, right + Vector3.BACK * 1.5, right, nose, Color.WHITE)
 	var material := StandardMaterial3D.new()
@@ -33,8 +33,7 @@ func _init(plan: RacingLine) -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-# Advance the window only when crossing a sample. Use the actual sloped
-# road at Suzuka so the arrows follow the correct level at the crossover.
+# Follow the actual grade and refresh positions only on crossing a sample.
 func refresh(distance: float, speed: float) -> void:
 	var route := line.route
 	var first := posmod(roundi(distance / route.step), route.count)

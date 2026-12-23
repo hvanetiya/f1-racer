@@ -40,6 +40,7 @@ const TILT_MIN_GRAVITY := 2.0    # Ignore unreliable tilt near flat, in m/s2.
 const ASSIST_LOOKAHEAD := 5.0    # Minimum metres to preview along the line.
 const ASSIST_TIME := 0.43        # Add this many seconds of travel at speed.
 const ASSIST_STRENGTH := [0.0, 0.32, 0.78] # Off, light, strong.
+const CORNER_HELP := 0.74        # Maximum Light help with low input on sharp bends.
 const ASSIST_OVERRIDE := 0.15    # Release help quickly on opposite steering.
 const PASS_HOLD := 1.35          # Seconds to hold the chosen lane after a pass.
 const BRAKE_MARGIN := [1.0, 0.99, 0.90] # Corner speed factors, off/light/strong.
@@ -49,11 +50,14 @@ const PEDAL_BAND := 3.0          # m/s over which to ease out of the throttle.
 const WHEEL_RADIUS := 0.36        # Rolling radius in metres.
 const RAIL_CLEARANCE := 3.0      # Leave space for both wings at the barrier.
 const RAIL_RESPONSE := 6.0       # Align with the rail after an impact.
-const CAMERA_DISTANCE := 6.1      # Distance behind the chassis.
-const CAMERA_HEIGHT := 2.88       # Camera height above the road.
-const CAMERA_PITCH := -0.261      # Downward pitch in radians.
+const CAMERA_DISTANCE := 6.18      # Distance behind the chassis.
+const CAMERA_HEIGHT := 2.66       # Camera height above the road.
+const CAMERA_FRAMING := 0.88   # Lowest part of car as a fraction of screen height.
 const CAMERA_RESPONSE := 10.0     # Heading follow rate per second.
-const CAMERA_FOV := 56.0          # Vertical field of view in degrees.
+const CAMERA_FOV := 51.0          # Vertical field of view in degrees.
+
+const FAST_HEIGHT := 1.56         # Lower the view towards the rear wing at speed.
+const FAST_FOV := 63.0            # Wider view down the straights, in degrees.
 
 const Formula = preload("res://formula.gd")
 var model := Formula.new()
@@ -61,6 +65,10 @@ var heading := 0.0
 var _angle := 0.0
 var _spin := 0.0
 
+var acceleration := Vector2.ZERO # Filtered forward and lateral load, m/s².
+var road_angle := 0.0
+var _previous_road_angle := 0.0
+var _previous_load := Vector2.ZERO
 var velocity := Vector2.ZERO
 var draft := 0.0
 var impact := 0.0
@@ -94,6 +102,10 @@ func _ready() -> void:
 func reset_to(start: Vector3) -> void:
 	position = start
 	_previous_position = start
+	acceleration = Vector2.ZERO
+	_previous_load = Vector2.ZERO
+	road_angle = 0
+	_previous_road_angle = 0
 	velocity = Vector2.ZERO
 	heading = 0.0
 	_previous_heading = 0.0
@@ -154,15 +166,23 @@ func advance(delta: float) -> void:
 	_previous_angle = _angle
 	_previous_spin = _spin
 	impact = 0.0
+	_previous_load = acceleration
+	_previous_road_angle = road_angle
+	var before := velocity
 	for step in SUBSTEPS:
 		_integrate(delta / SUBSTEPS)
+	var force := (velocity - before) / maxf(delta, 0.0001)
+	var nose := Vector2(sin(heading), -cos(heading))
+	acceleration = acceleration.lerp(Vector2(force.dot(nose), nose.cross(force)), 1.0 - exp(-LOAD_RESPONSE * delta))
 
 
 # Interpolate the visual pose and wheel travel together, including fast spins.
 func present(alpha: float) -> void:
 	model.position = _previous_position.lerp(position, alpha) - position
 	model.rotation.y = -lerpf(_previous_heading, heading, alpha)
-	model.animate(lerpf(_previous_angle, _angle, alpha), lerpf(_previous_spin, _spin, alpha), _brake_pedal > 0.08)
+	model.rotation.x = lerpf(_previous_road_angle, road_angle, alpha)
+	model.animate(lerpf(_previous_angle, _angle, alpha), lerpf(_previous_spin, _spin, alpha),
+		_brake_pedal > 0.08, _previous_load.lerp(acceleration, alpha), velocity.length())
 
 
 func slide_along_rail(center: Vector2, normal: Vector2, offset: float, delta: float) -> void:
@@ -237,9 +257,9 @@ func _integrate(dt: float) -> void:
 	var rear_y := -rear_slip * stiffness * 1.09
 	tyre_slip = maxf(absf(front_y) / front_limit, absf(rear_y) / rear_limit)
 	var rear := Vector2(rear_x, rear_y).limit_length(rear_limit)
-	var acceleration := front.x + rear.x
+	var drive_accel := front.x + rear.x
 
-	var shift := clampf(-acceleration / grip, -1.0, 1.0) * LOAD_SHIFT
+	var shift := clampf(-drive_accel / grip, -1.0, 1.0) * LOAD_SHIFT
 	_load_shift = lerpf(_load_shift, shift, 1.0 - exp(-LOAD_RESPONSE * dt))
 	_yaw_rate += (FRONT_ARM * front.y - REAR_ARM * rear.y) / YAW_INERTIA * dt
 	# A small stabilising yaw moment grows when the unloaded rear slides.
@@ -247,7 +267,9 @@ func _integrate(dt: float) -> void:
 	_yaw_rate *= exp(-dt * smoothstep(0.055, 0.21, rear_ratio) * (2.0 + 5.0 * _brake_pedal))
 	heading += _yaw_rate * dt
 	# Keep momentum in world space, even when the nose changes direction.
-	velocity += (forward * acceleration + side * (front.y + rear.y)) * dt
+	# Resolve gravity along the incline, with a brake hold at walking speed.
+	var hill := 9.81 * sin(road_angle) * smoothstep(0.0, 3.0, absf(speed))
+	velocity += (forward * (drive_accel - hill) + side * (front.y + rear.y)) * dt
 	var rolling := ROLLING_DRAG + 7.0 * (1.0 - surface_grip)
 	velocity = velocity.move_toward(Vector2.ZERO, (rolling + AIR_DRAG * speed_sq * (1.0 - 0.24 * draft)) * dt)
 	position += Vector3(velocity.x, 0, velocity.y) * dt
