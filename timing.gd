@@ -3,12 +3,12 @@ extends Control
 signal restart_requested
 
 const Route = preload("res://monza_route.gd")
-const SAVE_PATH := "user://monza.cfg"
+var save_path: String
 const PANEL := Color("#101823e8")
 const MUTED := Color("#c2ccd5")
 const ACCENT := Color("#ffca3e")
-const MAP_ORIGIN := Vector2(48, 110)
-const MAP_SCALE := 0.04
+var origin: Vector2
+var scale_factor: float
 
 @onready var restart: Button = $Restart
 
@@ -20,27 +20,33 @@ var lap := 0
 var last_lap := 0.0
 var _previous := 0.0
 var _checkpoint := 0
-var _route: Route
+var route: Route
 var _map := PackedVector2Array()
 var _restart_finger := -1
 var _background := _panel(PANEL)
 
 
-func setup(route: Route, event: Race) -> void:
+func setup(path: Route, event: Race) -> void:
 	race = event
-	_route = route
-	for i in range(0, Route.COUNT, 5):
-		_map.append(MAP_ORIGIN + route.center[i] * MAP_SCALE)
+	route = path
+	save_path = "user://" + route.key_name + ".cfg"
+	var bounds := Rect2()
+	for p in route.center:
+		bounds = bounds.expand(p)
+	scale_factor = minf(70 / bounds.size.x, 91 / bounds.size.y)
+	origin = Vector2(71, 84) - bounds.get_center() * scale_factor
+	for i in range(0, route.count, 5):
+		_map.append(origin + route.center[i] * scale_factor)
 	_map.append(_map[0])
 	var save := ConfigFile.new()
-	if save.load(SAVE_PATH) == OK:
-		best = save.get_value("monza", "best_ms", 0) / 1000.0
+	if save.load(save_path) == OK:
+		best = save.get_value(route.key_name, "best_ms", 0) / 1000.0
 	restart.add_theme_stylebox_override("normal", _panel(PANEL))
 	restart.add_theme_stylebox_override("hover", _panel(Color("#27374a")))
 	restart.add_theme_stylebox_override("pressed", _panel(Color("#46536a")))
 	restart.pressed.connect(_request_restart)
 	restart.gui_input.connect(_touch_restart)
-	reset(Route.LENGTH - 18.0)
+	reset(route.length - 18.0)
 
 
 func _request_restart() -> void:
@@ -73,23 +79,23 @@ func advance(distance: float, delta: float) -> void:
 	if lap > 0:
 		elapsed += delta
 	# The longest possible step is well below the gap between successive gates.
-	if _checkpoint < Route.CORNERS.size() and lap > 0:
-		var gate: float = Route.CORNERS[_checkpoint][0]
+	if _checkpoint < route.gates.size() and lap > 0:
+		var gate: float = route.gates[_checkpoint]
 		if _previous < gate and distance >= gate and distance - _previous < 20.0:
 			_checkpoint += 1
-	if _previous > Route.LENGTH - 20.0 and distance < 20.0:
+	if _previous > route.length - 20.0 and distance < 20.0:
 		# Split the tick at the line so time isn't rounded to a whole frame.
-		var remainder := delta * distance / (Route.LENGTH - _previous + distance)
-		if lap == 0 or _checkpoint == Route.CORNERS.size():
+		var remainder := delta * distance / (route.length - _previous + distance)
+		if lap == 0 or _checkpoint == route.gates.size():
 			var finished := roundi((elapsed - remainder) * 1000.0) / 1000.0
 			if lap > 0:
 				last_lap = finished
 			if lap > 0 and (best == 0.0 or finished < best):
 				best = finished
 				var save := ConfigFile.new()
-				save.set_value("monza", "best_ms", roundi(best * 1000.0))
-				if save.save(SAVE_PATH) != OK:
-					push_warning("Could not save Monza best lap.")
+				save.set_value(route.key_name, "best_ms", roundi(best * 1000.0))
+				if save.save(save_path) != OK:
+					push_warning("Could not save circuit best lap.")
 			lap += 1
 			elapsed = remainder
 			_checkpoint = 0
@@ -115,7 +121,7 @@ func _text(pos: Vector2, value: String, font_size: int, color: Color) -> void:
 
 
 func _draw() -> void:
-	if not _route:
+	if not route:
 		return
 	var mid := size.x * 0.5
 	if race.countdown > 0:
@@ -134,14 +140,14 @@ func _draw() -> void:
 		draw_style_box(_background, Rect2(24, 151, 270, 38))
 		_text(Vector2(42, 176), "LAST LAP     " + _time(last_lap), 17, ACCENT if last_lap == best else Color.WHITE)
 	draw_polyline(_map, MUTED, 2.2, true)
-	var sample := roundi(_previous / Route.STEP) % Route.COUNT
-	var marker := MAP_ORIGIN + _route.center[sample] * MAP_SCALE
+	var sample := roundi(_previous / route.step) % route.count
+	var marker := origin + route.center[sample] * scale_factor
 	draw_circle(marker, 6, Color("#101823"))
 	draw_circle(marker, 4.5, ACCENT)
 	draw_line(Vector2(118, 40), Vector2(118, 128), Color("#ffffff36"))
 	for i in 3:
-		draw_rect(Rect2(135 + i * 7, 42, 7, 13), [Color("#16ba7b"), Color.WHITE, Color("#ed4052")][i])
-	_text(Vector2(164, 55), "MONZA", 16, Color.WHITE)
+		draw_rect(Rect2(135 + i * 7, 42, 7, 13), Color(Route.Data.FLAGS[route.id][i]))
+	_text(Vector2(164, 55), route.title.to_upper(), 14, Color.WHITE)
 	_text(Vector2(135, 79), "LAP %d/%d     P%d/%d" % [clampi(lap, 1, race.laps), race.laps, race.rank, Race.GRID_SIZE], 13, ACCENT)
 	_text(Vector2(134, 104), _time(elapsed), 25, Color.WHITE)
 	_text(Vector2(135, 128), "BEST   " + (_time(best) if best > 0 else "—"), 15, MUTED)

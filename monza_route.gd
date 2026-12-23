@@ -1,9 +1,7 @@
 extends RefCounted
 
 # Metres along the clockwise Grand Prix circuit, measured from the control line.
-const LENGTH := 5793.0
-const STEP := 3.0
-const COUNT := 1931
+const Data = preload("res://circuits.gd")
 const HALF_WIDTH := 6.0
 const KERB := 1.15
 const LINE := Vector2(0, 300)
@@ -19,9 +17,13 @@ const CORNERS := [
 	[5040, 5520, -1],
 ]
 
-var length := LENGTH
-var step := STEP
-var count := COUNT
+var id := 0
+var length: float
+var step: float
+var count: int
+var gates := PackedFloat32Array()
+var braking := []
+var stands := []
 var title := "Monza"
 var key_name := "monza"
 var center := PackedVector2Array()
@@ -32,7 +34,31 @@ var _path := Curve2D.new()
 var _cells := {}
 
 
-func _init() -> void:
+func _init(selection := 0) -> void:
+	id = selection
+	title = Data.NAMES[id]
+	key_name = Data.IDS[id]
+	length = Data.LENGTHS[id]
+	count = roundi(length / 3)
+	step = length / count
+	_path.bake_interval = 0.5
+	if id == 0:
+		_monza()
+	else:
+		var points: Array = Data.POINTS[id]
+		for i in range(0, points.size(), 2):
+			_path.add_point(Vector2(points[i], points[i + 1]) + LINE)
+		_path.add_point(LINE)
+	_sample()
+	if id == 0:
+		for turn in CORNERS:
+			gates.append(turn[0])
+	else:
+		for i in range(1, 17):
+			gates.append(length * i / 17.0)
+
+
+func _monza() -> void:
 	# Hand-fitted cubic curves in the XZ plane. The start straight faces -Z.
 	_path.bake_interval = 0.5
 	_path.add_point(LINE)
@@ -77,17 +103,34 @@ func _init() -> void:
 	_to(Vector2(80, 780), Vector2(0, 688), Vector2(0, 581))
 	_to(Vector2(0, 500), Vector2(0, 400), Vector2(0, 300))
 
+
+func _sample() -> void:
 	var baked := _path.get_baked_length()
-	var perimeter := 0.0
-	for i in COUNT:
-		var p := _path.sample_baked(baked * i / COUNT) - LINE
-		if i > 0:
-			perimeter += p.distance_to(center[-1])
+
+	for i in count:
+		var p := _path.sample_baked(baked * i / count) - LINE
+
 		center.append(p)
-	perimeter += center[-1].length()
+	if id != 0:
+		# Smooth the source polyline, then restore even arc-length spacing.
+		for pass_index in 4:
+			var smoothed := center.duplicate()
+			for i in count:
+				smoothed[i] = (center[i - 2] + center[i - 1] + center[i] + center[(i + 1) % count] + center[(i + 2) % count]) / 5
+			center = smoothed
+		var curve := Curve2D.new()
+		curve.bake_interval = 1.0
+		for point in center:
+			curve.add_point(point)
+		curve.add_point(center[0])
+		for i in count:
+			center[i] = curve.sample_baked(curve.get_baked_length() * i / count) - curve.get_point_position(0)
+	var perimeter := 0.0
+	for i in count:
+		perimeter += center[i].distance_to(center[i - 1])
 	# Normalise the actual polygon length, including the closing segment.
-	for i in COUNT:
-		center[i] *= LENGTH / perimeter
+	for i in count:
+		center[i] *= length / perimeter
 		var cell := Vector2i((center[i] / CELL).floor())
 		for dx in range(-1, 2):
 			for dz in range(-1, 2):
@@ -96,10 +139,37 @@ func _init() -> void:
 					_cells[key] = []
 				_cells[key].append(i)
 
-	for i in COUNT:
-		var tangent := (center[(i + 1) % COUNT] - center[i - 1]).normalized()
+	for i in count:
+		var tangent := (center[(i + 1) % count] - center[i - 1]).normalized()
 		right.append(Vector2(-tangent.y, tangent.x))
-		_set_runoff(i * STEP)
+		if id == 0:
+			_set_runoff(i * step)
+		else:
+			_corner(i)
+
+
+func curvature(i: int, span := 3) -> float:
+	var entry := center[i] - center[i - span]
+	var exit := center[(i + span) % count] - center[i]
+	return entry.angle_to(exit) / (span * step)
+
+
+func _corner(i: int) -> void:
+	var bend := curvature(i)
+	var side := -signi(roundi(bend * 1000.0)) if absf(bend) > 0.003 else 0
+	gravel.append(side)
+	var extra := 11.0 * smoothstep(0.003, 0.019, absf(bend))
+	var inner := clampf(0.87 / maxf(absf(curvature(i, 1)), 0.001), 8.0, 13.0)
+	rail.append(Vector2(13 + extra, inner) if bend > 0 else Vector2(inner, 13 + extra))
+	if absf(bend) > 0.014 and (braking.is_empty() or i * step - braking[-1][0] > 320):
+		braking.append([i * step, side])
+
+
+func height(metres: float) -> float:
+	if id != 4:
+		return 0.0
+	# Suzuka's back straight crosses above the Degner exit.
+	return 8.0 * (1.0 - smoothstep(32, 215, absf(metres - 4695)))
 
 
 func _to(handle_out: Vector2, handle_in: Vector2, end: Vector2) -> void:
@@ -127,7 +197,7 @@ func _set_runoff(metres: float) -> void:
 
 
 func point(metres: float, offset := 0.0) -> Vector3:
-	var sample := wrapf(metres, 0, LENGTH) / STEP
+	var sample := wrapf(metres, 0, length) / step
 	var i := floori(sample)
 	return at(i, offset).lerp(at(i + 1, offset), sample - i)
 
@@ -137,34 +207,36 @@ func direction(metres: float) -> Vector3:
 
 
 func at(i: int, offset := 0.0, height := 0.0) -> Vector3:
-	i = posmod(i, COUNT)
+	i = posmod(i, count)
 	var p := center[i] + right[i] * offset
-	return Vector3(p.x, height, p.y)
+	return Vector3(p.x, height + self.height(i * step), p.y)
 
 
 func axes(i: int) -> Basis:
-	var r := right[posmod(i, COUNT)]
+	var r := right[posmod(i, count)]
 	return Basis(Vector3(r.x, 0, r.y), Vector3.UP, Vector3(-r.y, 0, r.x))
 
 
 # Nearest segment and fraction. Only search centre samples in adjacent grid cells.
-func locate(pos: Vector2) -> float:
+func locate(pos: Vector2, last_metres := -1.0) -> float:
 	var key := Vector2i((pos / CELL).floor())
 	var nearest := 0
 	var best := INF
 	# Some scenery queries land farther from the circuit than a driving cell.
-	var candidates: Array = _cells[key] if _cells.has(key) else range(COUNT)
+	var candidates: Array = _cells[key] if _cells.has(key) else range(count)
 	for i in candidates:
+		if id == 4 and last_metres >= 0 and absf(wrapf(i * step - last_metres, -length / 2, length / 2)) > 1600:
+			continue
 		var d := pos.distance_squared_to(center[i])
 		if d < best:
 			best = d
 			nearest = i
 	var sample := float(nearest)
 	for i in range(nearest - 1, nearest + 1):
-		var edge := center[(i + 1) % COUNT] - center[i]
+		var edge := center[(i + 1) % count] - center[i]
 		var t := clampf((pos - center[i]).dot(edge) / edge.length_squared(), 0, 1)
 		var d := pos.distance_squared_to(center[i] + edge * t)
 		if d < best:
 			best = d
 			sample = i + t
-	return wrapf(sample, 0.0, COUNT)
+	return wrapf(sample, 0.0, count)

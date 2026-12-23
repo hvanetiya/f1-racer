@@ -14,21 +14,25 @@ const GREEN := Color("#078456")
 const GRAVEL := Color("#c7ab82")
 const ARMCO := Color("#929eab")
 
-var route := Route.new()
-var distance := Route.LENGTH - 18.0
+@export_range(0, 4) var selection := 0
+var route: Route
+var distance := 0.0
 
 
 func _ready() -> void:
+	route = Route.new(selection)
+	distance = route.length - 24
 	var random := RandomNumberGenerator.new()
 	random.seed = 5793
 	var material := _grain(random)
 	var grass := Geometry.new()
-	grass.quad(Vector3(-500, -0.04, 900), Vector3(1700, -0.04, 900),
-			Vector3(1700, -0.04, -2200), Vector3(-500, -0.04, -2200), Color("#66963d"))
+	grass.quad(Vector3(-3400, -0.04, 3400), Vector3(3400, -0.04, 3400),
+			Vector3(3400, -0.04, -3400), Vector3(-3400, -0.04, -3400), Color(["#66963d", "#7b963b", "#549840", "#a9a155", "#4f964a"][route.id]))
 	grass.bake(self, "GrassAndAsphalt", material)
 	var scenery := Scenery.new()
-	for first in range(0, Route.COUNT, SECTION):
-		var last := mini(first + SECTION, Route.COUNT)
+	scenery.prepare(route)
+	for first in range(0, route.count, SECTION):
+		var last := mini(first + SECTION, route.count)
 		var ground := Geometry.new()
 		var walls := Geometry.new()
 		for i in range(first, last):
@@ -42,10 +46,10 @@ func _ready() -> void:
 # The same segment indices and edge widths drive the meshes and the physics.
 func check_rail(car: RaceCar, delta: float) -> void:
 	var pos := Vector2(car.position.x, car.position.z)
-	var sample := route.locate(pos)
-	distance = sample * Route.STEP
+	var sample := route.locate(pos, distance)
+	distance = sample * route.step
 	var i := floori(sample)
-	var j := (i + 1) % Route.COUNT
+	var j := (i + 1) % route.count
 	var t := sample - i
 	var center := route.center[i].lerp(route.center[j], t)
 	var offset := pos - center
@@ -56,6 +60,7 @@ func check_rail(car: RaceCar, delta: float) -> void:
 	car.surface_grip = _grip(i, lateral, side, limit)
 	if lateral > limit - RaceCar.RAIL_CLEARANCE:
 		car.slide_along_rail(center, offset.normalized(), limit, delta)
+	car.position.y = route.height(distance)
 
 
 func _grip(i: int, lateral: float, side: int, limit: float) -> float:
@@ -70,7 +75,7 @@ func _grip(i: int, lateral: float, side: int, limit: float) -> float:
 
 
 func _road(g, walls, i: int) -> void:
-	var j := (i + 1) % Route.COUNT
+	var j := (i + 1) % route.count
 	var edge := Route.HALF_WIDTH
 	_strip(g, i, -edge + 0.18, edge - 0.18, ASPHALT)
 	for s in range(-1, 2, 2):
@@ -92,12 +97,21 @@ func _road(g, walls, i: int) -> void:
 					g.quad(u, p, q, v, GRAVEL)
 		if i % 4 == 0 and (route.gravel[i] or i < 100):
 			var p := route.at(i, a * s, 1.05)
-			var q := route.at(i + 4, route.rail[(i + 4) % Route.COUNT][0 if s < 0 else 1] * s, 1.05)
+			var q := route.at(i + 4, route.rail[(i + 4) % route.count][0 if s < 0 else 1] * s, 1.05)
 			# Catch fence posts and cables.
 			walls.box(p + Vector3.UP * 1.1, Vector3(0.085, 2.2, 0.085), ARMCO)
 			for h in [1.0, 2.1]:
 				var mid: Vector3 = (p + q) * 0.5 + Vector3.UP * h
 				walls.box(mid, Vector3(0.04, 0.04, p.distance_to(q)), ARMCO, Basis.looking_at(q - p))
+		if route.height(i * route.step) > 0 or route.height(j * route.step) > 0:
+			var top := route.at(i, s * a)
+			var end := route.at(j, s * b)
+			if route.gravel[i] != s:
+				_strip(g, i, s * (edge + Route.KERB if route.gravel[i] else edge), s * minf(a, b), ARMCO)
+			if s == 1:
+				var down := Vector3.UP * 0.99
+				walls.quad(route.at(i, -a) - down, route.at(j, -b) - down, end - down, top - down, ARMCO)
+			walls.quad(top, end, end - Vector3.UP, top - Vector3.UP, ARMCO)
 		var start := route.at(i, a * s, -0.05)
 		var end := route.at(j, b * s, -0.05)
 		if s < 0:
@@ -115,8 +129,8 @@ func _strip(g, i: int, x: float, y: float, color: Color) -> void:
 func _wall(g, a: Vector3, b: Vector3, i: int) -> void:
 	var up := Vector3.UP
 	var color := ARMCO
-	if route.gravel[i] or i < 106 or i > Route.COUNT - 45:
-		color = [GREEN, WHITE, RED][(i / 4) % 3]
+	if route.gravel[i] or i < 106 or i > route.count - 45:
+		color = Color(Route.Data.FLAGS[route.id][(i / 4) % 3])
 	g.quad(a, a + up, b + up, b, color)
 	g.quad(a + up, a + up * 1.12, b + up * 1.12, b + up, Color("#34414a"))
 

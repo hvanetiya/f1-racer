@@ -2,7 +2,7 @@ extends Node3D
 
 const RaceCar = preload("res://car.gd")
 const RaceControls = preload("res://controls.gd")
-const Monza = preload("res://monza.gd")
+const CircuitTrack = preload("res://monza.gd")
 
 @onready var car: RaceCar = $Car
 @onready var circuit := $Circuit
@@ -19,7 +19,7 @@ var _pullback := 0.0
 func _ready() -> void:
 	add_child(sound)
 	camera.fov = RaceCar.CAMERA_FOV
-	if circuit is Monza:
+	if circuit is CircuitTrack:
 		add_child(race)
 		race.setup(circuit.route, car)
 		timing.setup(circuit.route, race)
@@ -33,6 +33,7 @@ func _ready() -> void:
 func _restart() -> void:
 	controls.reset()
 	race.reset()
+	circuit.distance = circuit.route.length + race.progress
 	_camera_yaw = 0.0
 	_pullback = 0.0
 	circuit.check_rail(car, 0.0)
@@ -41,7 +42,7 @@ func _restart() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if circuit is Monza:
+	if circuit is CircuitTrack:
 		if race.finished:
 			sound.mix(car, delta, false)
 			return
@@ -63,7 +64,7 @@ func _physics_process(delta: float) -> void:
 	)
 	car.advance(delta)
 	circuit.check_rail(car, delta)
-	if circuit is Monza:
+	if circuit is CircuitTrack:
 		timing.advance(circuit.distance, delta)
 		race.update(circuit.distance, delta, timing.lap > race.laps)
 	sound.mix(car, delta, true)
@@ -71,11 +72,15 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	var alpha := Engine.get_physics_interpolation_fraction()
-	if circuit is Monza:
+	if circuit is CircuitTrack:
 		if race.finished:
 			alpha = 1.0
 		race.present(alpha)
 	car.present(alpha)
+	if circuit is CircuitTrack and circuit.route.id == 4:
+		var slope: Vector3 = circuit.route.direction(circuit.distance)
+		var facing := Vector3.FORWARD.rotated(Vector3.UP, car.model.rotation.y)
+		car.model.rotation.x = asin(slope.y) * facing.dot(slope)
 	var blend := 1.0 - exp(-RaceCar.CAMERA_RESPONSE * delta)
 	_camera_yaw = lerp_angle(_camera_yaw, car.model.rotation.y, blend)
 	var behind := Vector3.BACK.rotated(Vector3.UP, _camera_yaw)

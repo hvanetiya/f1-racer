@@ -35,14 +35,25 @@ func _tree_mesh() -> ArrayMesh:
 	return g.mesh()
 
 
+func prepare(route: Route) -> void:
+	if route.id == 0:
+		route.braking = BRAKING
+		route.stands = STANDS
+	else:
+		route.stands = [[36, -1], [111, -1], [route.length - 50, -1]]
+		for zone in route.braking:
+			if zone[0] > 400 and absf(route.curvature(roundi((zone[0] - 115) / route.step))) < 0.003:
+				route.stands.append([zone[0] - 115, zone[1]])
+
+
 func woodland(parent: Node3D, route: Route, first: int, last: int, rng: RandomNumberGenerator) -> void:
 	var placements: Array[Transform3D] = []
 	for i in range(first, last, 2):
 		for s in range(-1, 2, 2):
 			var offset := route.rail[i].x if s < 0 else route.rail[i].y
-			var metres := i * Route.STEP
-			var clear := metres < 345 or metres > 5620
-			for stand in STANDS:
+			var metres := i * route.step
+			var clear := metres < 345 or metres > route.length - 175
+			for stand in route.stands:
 				if stand[1] == s and absf(metres - stand[0]) < 48:
 					clear = true
 			for row in 2:
@@ -50,10 +61,11 @@ func woodland(parent: Node3D, route: Route, first: int, last: int, rng: RandomNu
 					continue
 				var depth := rng.randf_range(7, 16) if row == 0 else rng.randf_range(31, 49)
 				var p := route.at(i + row, s * (offset + depth), -0.1)
+				p.y = -0.1
 				# Inside normals can cross the next apex at tight chicanes.
-				if (metres > 810 and metres < 1080) or (metres > 2010 and metres < 2250):
+				if route.id != 0 or (metres > 810 and metres < 1080) or (metres > 2010 and metres < 2250):
 					var pos := Vector2(p.x, p.z)
-					var nearest := roundi(route.locate(pos)) % Route.COUNT
+					var nearest := roundi(route.locate(pos)) % route.count
 					var gap := pos - route.center[nearest]
 					var rails := route.rail[nearest]
 					var limit := rails.y if gap.dot(route.right[nearest]) > 0 else rails.x
@@ -78,29 +90,37 @@ func woodland(parent: Node3D, route: Route, first: int, last: int, rng: RandomNu
 
 
 func landmarks(parent: Node3D, route: Route) -> void:
-	_finish(parent)
+	_finish(parent, route)
 	_pits(parent)
-	# The old banked oval crosses the approach to Ascari.
-	var bridge := Geometry.new()
-	var index := roundi(3594.0 / Route.STEP)
-	var bridge_axes := route.axes(index)
-	var foot := route.at(index)
-	for side in [-1, 1]:
-		bridge.box(foot + bridge_axes.x * (side * 14) + Vector3.UP * 3.2, Vector3(1.3, 6.5, 8), SILVER, bridge_axes)
-	bridge.box(foot + Vector3.UP * 6.6, Vector3(56, 1.4, 8.5), SILVER, bridge_axes)
-	bridge.box(foot + Vector3.UP * 7.7, Vector3(56, 1.0, 8.5), DARK, bridge_axes)
-	bridge.bake(parent, "SerraglioBridge")
-	for stand in STANDS:
-		var i := roundi(stand[0] / Route.STEP)
+	if route.id == 4:
+		var supports := Geometry.new()
+		for dist in [4660, 4720]:
+			var i := roundi(dist / route.step)
+			for side in [-1, 1]:
+				supports.box(route.at(i, side * 9, -4.5), Vector3(2, 7, 2), SILVER, route.axes(i))
+		supports.bake(parent, "Overpass")
+	if route.id == 0:
+		# The old banked oval crosses the approach to Ascari.
+		var bridge := Geometry.new()
+		var index := roundi(3594.0 / route.step)
+		var bridge_axes := route.axes(index)
+		var foot := route.at(index)
+		for side in [-1, 1]:
+			bridge.box(foot + bridge_axes.x * (side * 14) + Vector3.UP * 3.2, Vector3(1.3, 6.5, 8), SILVER, bridge_axes)
+		bridge.box(foot + Vector3.UP * 6.6, Vector3(56, 1.4, 8.5), SILVER, bridge_axes)
+		bridge.box(foot + Vector3.UP * 7.7, Vector3(56, 1.0, 8.5), DARK, bridge_axes)
+		bridge.bake(parent, "SerraglioBridge")
+	for stand in route.stands:
+		var i := roundi(stand[0] / route.step)
 		var s: int = stand[1]
 		var offset := route.rail[i].x if s < 0 else route.rail[i].y
 		_grandstand(parent, route.at(i, s * (offset + 6)), route.axes(i), s)
-	for zone in BRAKING:
+	for zone in route.braking:
 		var signs := Geometry.new()
 		for distance in [200, 150, 100, 50]:
-			var i := roundi((zone[0] - distance) / Route.STEP)
+			var i := roundi((zone[0] - distance) / route.step)
 			var axes := route.axes(i)
-			var base := route.at(i, zone[1] * 13.2, 1.85)
+			var base := route.at(i, zone[1] * (route.rail[i][0 if zone[1] < 0 else 1] + 0.2), 1.85)
 			signs.box(base, Vector3(2.4, 1.25, 0.1), WHITE, axes)
 			signs.box(base - Vector3.UP * 0.9, Vector3(0.14, 1.8, 0.14), DARK, axes)
 			_label(parent, str(distance), base + axes.z * 0.065, axes, DARK, 0.016)
@@ -120,7 +140,7 @@ func _label(parent: Node3D, text: String, pos: Vector3, axes: Basis, color: Colo
 	parent.add_child(label)
 
 
-func _finish(parent: Node3D) -> void:
+func _finish(parent: Node3D, route: Route) -> void:
 	var g := Geometry.new()
 	for i in 24:
 		for row in 2:
@@ -134,11 +154,11 @@ func _finish(parent: Node3D) -> void:
 			for x in [-1.4, 1.4]:
 				g.box(p + Vector3(x, 0, 0.58), Vector3(0.1, 0.01, 1.16), WHITE)
 		for j in 3:
-			g.box(Vector3(8.2 * s + j - 1, 6.38, 0.39), Vector3(1, 1.35, 0.06), [GREEN, WHITE, RED][j])
+			g.box(Vector3(8.2 * s + j - 1, 6.38, 0.39), Vector3(1, 1.35, 0.06), Color(Route.Data.FLAGS[route.id][j]))
 	g.box(Vector3(0, 6.38, 0), Vector3(24.6, 2.28, 0.7), DARK)
 	g.box(Vector3(0, 7.55, 0), Vector3(24.65, 0.15, 0.77), RED)
 	g.box(Vector3(0, 5.22, 0), Vector3(24.65, 0.12, 0.77), SILVER)
-	_label(parent, "M O N Z A", Vector3(0, 6.38, 0.38), Basis.IDENTITY, WHITE, 0.031)
+	_label(parent, route.title.to_upper(), Vector3(0, 6.38, 0.38), Basis.IDENTITY, WHITE, 0.031)
 	g.bake(parent, "TimingLine")
 
 
