@@ -19,6 +19,26 @@ wait for the five red lights to go out.
   Pass the checkpoints in order and cross forwards to finish each lap. Best
   times are stored separately per circuit under `user://`.
 
+## Driving aids
+
+Race setup starts with **Strong** steering assist and the racing line **On**.
+You can change them independently. The choices last until you close the game.
+
+- **Light** makes smaller corrections. **Strong** helps aim through a bend.
+  A firm tilt overrides either setting. **Off** gives you full steering control.
+  You still control both pedals and need to steer around traffic.
+- Follow the arrows on the road. Green means you have speed in reserve.
+  Amber means ease off the gas. Red means brake. The arrows change with
+  your speed. The HUD repeats the current lift or brake cue in words.
+
+At race setup the planner smooths changes in curvature over the whole lap,
+leaving two metres from the car's centre to each track edge. It compares a
+wider line with a shorter alternative. It works backwards from corners for
+braking and forwards for acceleration, using grip, downforce, power and drag.
+The faster predicted lap supplies the arrows, steering target and rivals'
+preferred path. This approximates a fast dry lap without traffic. The model
+doesn't guarantee the fastest possible time.
+
 ## Circuits and limits
 
 | Circuit | Metres |
@@ -53,8 +73,10 @@ godot --headless --editor --path . --quit
 godot --headless --path . --script tests/iteration.gd
 ```
 
-The smoke test drives the timing logic by sampling each centreline. It also
-checks automatic shifts, grip, brake priority, grid order and touch pause.
+The smoke test checks timing gates, automatic shifts, grip, brake priority,
+grid order and touch controls. On each circuit it compares predicted lap
+times against the centreline, then runs a solo lap with the car physics,
+Strong assist and scripted pedals. It checks for steering jumps and excursions.
 It does not measure GPU performance or validate sensor calibration.
 
 ## Android build

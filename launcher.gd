@@ -15,6 +15,8 @@ func _start() -> void:
 	game = Track.instantiate()
 	game.get_node("Circuit").selection = setup.selected
 	game.race.difficulty = setup.difficulty
+	game.race.assist = setup.assist
+	game.race.show_line = setup.show_line
 	game.race.laps = setup.laps
 	game.get_node("Circuit").high_quality = setup.high_quality
 	game.exit_requested.connect(_return_to_menu)

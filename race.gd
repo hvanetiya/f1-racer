@@ -2,6 +2,8 @@ extends Node3D
 
 const Route = preload("res://monza_route.gd")
 const Formula = preload("res://formula.gd")
+const RacingLine = preload("res://racing_line.gd")
+const RacingGuide = preload("res://racing_guide.gd")
 const GRID_SIZE := 6
 const START_TIME := 4.2
 const GAP := 5.65
@@ -33,14 +35,19 @@ var seconds := 0.0
 var progress := -24.0
 var _lane := 0.0
 var _last_distance := 0.0
-var _target_speed := PackedFloat32Array()
-var _line := PackedFloat32Array()
+var line: RacingLine
+var assist := 2
+var show_line := true
+var guide: RacingGuide
 
 
 func setup(path: Route, car: RaceCar) -> void:
 	route = path
 	player = car
-	_plan()
+	line = RacingLine.new(route)
+	if show_line:
+		guide = RacingGuide.new(line)
+		add_child(guide)
 	for i in GRID_SIZE - 1:
 		var ai := Rival.new()
 		ai.visual = Formula.new()
@@ -50,26 +57,22 @@ func setup(path: Route, car: RaceCar) -> void:
 	reset()
 
 
-# Compute a line through each apex and an entry speed constrained by the
-# braking distance to every subsequent corner, including across the seam.
-func _plan() -> void:
-	for i in route.count:
-		var incoming := route.center[i] - route.center[(i - 4) % route.count]
-		var outgoing := route.center[(i + 4) % route.count] - route.center[i]
-		var curvature := incoming.angle_to(outgoing) / (4.0 * route.step)
-		var speed := sqrt(15.0 / maxf(0.0019, absf(curvature) - 0.0036))
-		_target_speed.append(clampf(speed, 14.0, 91.0))
-		_line.append(clampf(curvature * 155, -2.7, 2.7))
-	for i in range(route.count * 2 - 1, -1, -1):
-		var j := i % route.count
-		var next := _target_speed[(j + 1) % route.count]
-		var braking := 14.5 + next * next * 0.004
-		_target_speed[j] = minf(_target_speed[j], sqrt(next * next + 2 * braking * route.step))
-	# Move outside on entry and exit, smoothing successive changes of direction.
-	var apex := _line.duplicate()
-	for i in route.count:
-		var spread := roundi(36.0 / route.step)
-		_line[i] = clampf(apex[i] - 0.55 * (apex[i - spread] + apex[(i + spread) % route.count]), -3.1, 3.1)
+func steering(input: float) -> float:
+	if assist == 0 or absf(input) >= RaceCar.ASSIST_OVERRIDE:
+		return input
+	var preview := RaceCar.ASSIST_LOOKAHEAD + player.velocity.length() * RaceCar.ASSIST_TIME
+	var ahead := _last_distance + preview
+	# Blend out lateral corrections as another car draws alongside.
+	var shift := line.lane_at(ahead) - _lane
+	for ai in rivals:
+		if ai.finished or (ai.lane - _lane) * shift <= 0.0:
+			continue
+		var separation := absf(gap(progress, ai.progress))
+		var clearance := maxf(absf(ai.lane - _lane) - WIDTH, 0.0)
+		var safe_shift := clampf(shift, -clearance, clearance)
+		shift = lerpf(safe_shift, shift, smoothstep(GAP, GAP * 2.0, separation))
+	var lane := _lane + shift
+	return player.assisted_steering(input, route.point(ahead, lane), RaceCar.ASSIST_STRENGTH[assist])
 
 
 func reset() -> void:
@@ -119,7 +122,7 @@ func _clear(driver: Rival, lane: float) -> bool:
 
 func _decide(ai: Rival, delta: float) -> void:
 	var index := roundi(wrapf(ai.progress + 3, 0, route.length) / route.step) % route.count
-	ai.target = _target_speed[index] * ai.pace
+	ai.target = line.speed[index] * ai.pace
 	var nearest := 46.0
 	var lead_lane := 0.0
 	var lead_speed := 0.0
@@ -152,14 +155,12 @@ func _decide(ai: Rival, delta: float) -> void:
 		ai.target = minf(ai.target, lead_speed + closing * 1.55)
 	elif not alongside and absf(ai.lane - ai.passing) < 0.3:
 		ai.passing = 0.0
-	var wanted := ai.passing if ai.passing != 0.0 else _line[index]
+	var wanted := ai.passing if ai.passing != 0.0 else line.offset[index]
 	if alongside and ai.passing == 0.0:
 		wanted = ai.lane
 	# Keep moving sideways at walking pace when boxed in behind a stopped car.
 	var rate := clampf(ai.speed * 0.24, 1.35, 4.8) if ai.passing != 0 else minf(4.8, ai.speed * 0.18)
 	ai.lane = move_toward(ai.lane, wanted, rate * delta)
-
-
 
 
 func update(distance: float, delta: float, complete: bool) -> void:
@@ -231,6 +232,8 @@ func _pose(ai: Rival, dt: float) -> void:
 
 
 func present(alpha: float) -> void:
+	if guide:
+		guide.refresh(_last_distance, player.velocity.length())
 	for ai in rivals:
 		var visible_now := not ai.finished and absf(gap(progress, ai.progress)) < 185
 		ai.visual.visible = visible_now

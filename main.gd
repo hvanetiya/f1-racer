@@ -93,6 +93,8 @@ func _physics_process(delta: float) -> void:
 		steering -= 1.0
 	if Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D):
 		steering += 1.0
+	if circuit is CircuitTrack:
+		steering = race.steering(steering)
 
 	car.set_controls(
 		clampf(steering, -1.0, 1.0),

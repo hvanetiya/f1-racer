@@ -140,6 +140,11 @@ func _draw() -> void:
 			draw_circle(Vector2(mid + (i - 2) * 53, 63), 18, Color("#ff303c") if on else Color("#49505d"))
 	elif race.seconds < 0.9:
 		_text(Vector2(mid - 34, 79), "GO", 42, ACCENT)
+	elif race.guide and not overlay.visible and race.guide.current != Race.RacingGuide.CLEAR:
+		var braking := race.guide.current == Race.RacingGuide.BRAKE
+		draw_style_box(_background, Rect2(mid - 85, 32, 170, 52))
+		draw_rect(Rect2(mid - 73, 43, 6, 30), race.guide.current)
+		_text(Vector2(mid - 48, 67), "BRAKE" if braking else "LIFT OFF", 24, Color.WHITE)
 	if race.finished:
 		draw_style_box(_background, Rect2(mid - 190, 170, 380, 112))
 		_text(Vector2(mid - 150, 218), "FINISH    P%d / %d" % [race.rank, Race.GRID_SIZE], 32, Color.WHITE)

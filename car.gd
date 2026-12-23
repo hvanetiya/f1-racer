@@ -34,6 +34,10 @@ const TILT_FULL_LOCK := 32.0     # Degrees of phone rotation for full steering.
 const TILT_CORRECTION := 4.0     # Gravity correction per second to prevent gyro drift.
 const TILT_FALLBACK := 10.0      # Response per second without gyro movement.
 const TILT_MIN_GRAVITY := 2.0    # Ignore unreliable tilt near flat, in m/s2.
+const ASSIST_LOOKAHEAD := 5.0    # Minimum metres to preview along the line.
+const ASSIST_TIME := 0.43        # Add this many seconds of travel at speed.
+const ASSIST_STRENGTH := [0.0, 0.46, 0.92] # Off, light, strong.
+const ASSIST_OVERRIDE := 0.6      # Hand full control back at this much tilt.
 const WHEEL_RADIUS := 0.36        # Rolling radius in metres.
 const RAIL_CLEARANCE := 3.0      # Leave space for both wings at the barrier.
 const RAIL_RESPONSE := 6.0       # Align with the rail after an impact.
@@ -111,6 +115,27 @@ func set_controls(steering: float, throttle: float, brake: float) -> void:
 	brake_input = clampf(brake, 0.0, 1.0)
 
 
+static func steering_lock(speed_sq: float) -> float:
+	return MAX_STEER / (1.0 + speed_sq / (HALF_STEER_SPEED * HALF_STEER_SPEED))
+
+
+# Pure pursuit. Aim along the car's travel as well as its nose during a slide.
+# Blend the requested wheel angle before the usual steering filter and tyres.
+func assisted_steering(input: float, target: Vector3, strength: float) -> float:
+	var speed := velocity.length()
+	var forward := Vector2(sin(heading), -cos(heading))
+	var aim := Vector2(target.x - position.x, target.z - position.z)
+	if speed < 1.0 or forward.dot(aim) <= 0.0 or velocity.dot(forward) <= 0.0:
+		return input
+	var travel := forward.lerp(velocity / speed, 0.35).normalized()
+	var curvature := 2.0 * travel.cross(aim) / maxf(aim.length_squared(), 1.0)
+	var wheel := atan((FRONT_ARM + REAR_ARM) * curvature)
+	var request := clampf(wheel / steering_lock(speed * speed), -1.0, 1.0)
+	var weight := strength * smoothstep(1.0, 9.0, speed)
+	weight *= 1.0 - smoothstep(0.08, ASSIST_OVERRIDE, absf(input))
+	return lerpf(input, request, weight)
+
+
 func advance(delta: float) -> void:
 	_previous_position = position
 	_previous_heading = heading
@@ -169,7 +194,7 @@ func _integrate(dt: float) -> void:
 
 	var response := CENTER_RESPONSE if _steer * steering_input <= 0.0 else STEER_RESPONSE
 	_steer = lerpf(_steer, steering_input, 1.0 - exp(-response * dt))
-	_angle = _steer * MAX_STEER / (1.0 + speed_sq / (HALF_STEER_SPEED * HALF_STEER_SPEED))
+	_angle = _steer * steering_lock(speed_sq)
 	var wheel := Vector2.from_angle(_angle)
 	var wheel_side := Vector2(-wheel.y, wheel.x)
 
