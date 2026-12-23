@@ -21,6 +21,7 @@ class Rival:
 	var previous := Transform3D.IDENTITY
 	var current := Transform3D.IDENTITY
 	var finished := false
+	var braking := false
 
 
 var route: Route
@@ -36,46 +37,93 @@ var progress := -24.0
 var _lane := 0.0
 var _last_distance := 0.0
 var line: RacingLine
-var assist := 2
+var assist := 1
+var brake_assist := 2
+var speed_assist := 1 # Off, limit held throttle, or automatic throttle.
+var auto_armed := false
+var assisted_brake := 0.0
+var _pass_time := 0.0
+var _lane_hold := 0.0
 var show_line := true
 var guide: RacingGuide
 
 
-func setup(path: Route, car: RaceCar) -> void:
+func setup(path: Route, car: RaceCar, plan: RacingLine) -> void:
 	route = path
 	player = car
-	line = RacingLine.new(route)
-	if show_line:
-		guide = RacingGuide.new(line)
-		add_child(guide)
+	line = plan
+	set_guide(show_line)
 	for i in GRID_SIZE - 1:
 		var ai := Rival.new()
 		ai.visual = Formula.new()
 		add_child(ai.visual)
-		ai.visual.build(RaceCar.FRONT_ARM, RaceCar.REAR_ARM, RaceCar.WHEEL_RADIUS)
+		ai.visual.build(RaceCar.FRONT_ARM, RaceCar.REAR_ARM, RaceCar.WHEEL_RADIUS, i + 1)
 		rivals.append(ai)
 	reset()
 
 
-func steering(input: float) -> float:
-	if assist == 0 or absf(input) >= RaceCar.ASSIST_OVERRIDE:
+func set_guide(enabled: bool) -> void:
+	show_line = enabled
+	if enabled and line and not guide:
+		guide = RacingGuide.new(line)
+		add_child(guide)
+	elif not enabled and guide:
+		guide.queue_free()
+		guide = null
+
+
+func steering(input: float, delta: float) -> float:
+	if assist == 0:
 		return input
+	_pass_time = maxf(0.0, _pass_time - delta)
+	if absf(input) > 0.06:
+		_pass_time = RaceCar.PASS_HOLD
 	var preview := RaceCar.ASSIST_LOOKAHEAD + player.velocity.length() * RaceCar.ASSIST_TIME
 	var ahead := _last_distance + preview
-	# Blend out lateral corrections as another car draws alongside.
-	var shift := line.lane_at(ahead) - _lane
+	# Follow the bend but allow parallel lines. Preserve the chosen lane after
+	# a steering input, and while overtaking, even after the phone is level.
+	var freedom := smoothstep(0.0, RaceCar.PASS_HOLD * 0.55, _pass_time)
 	for ai in rivals:
-		if ai.finished or (ai.lane - _lane) * shift <= 0.0:
-			continue
-		var separation := absf(gap(progress, ai.progress))
-		var clearance := maxf(absf(ai.lane - _lane) - WIDTH, 0.0)
-		var safe_shift := clampf(shift, -clearance, clearance)
-		shift = lerpf(safe_shift, shift, smoothstep(GAP, GAP * 2.0, separation))
-	var lane := _lane + shift
+		if not ai.finished:
+			var separation := absf(gap(progress, ai.progress))
+			freedom = maxf(freedom, 1.0 - smoothstep(GAP * 1.6, 23.0, separation))
+	_lane_hold = move_toward(_lane_hold, freedom, 6.0 * delta)
+	var lane := lerpf(line.lane_at(ahead), clampf(_lane, -line.LIMIT, line.LIMIT), _lane_hold)
 	return player.assisted_steering(input, route.point(ahead, lane), RaceCar.ASSIST_STRENGTH[assist])
 
 
+# Both aids act through the existing pedals. The braking envelope is independent
+# of the AI's acceleration profile, so a faster car can still pass on a straight.
+func pedals(gas: float, brake: float) -> Vector2:
+	assisted_brake = 0.0
+	if brake > 0.0:
+		return Vector2(0, brake)
+	if speed_assist == 0 and brake_assist == 0:
+		return Vector2(gas, 0)
+	var speed := player.velocity.length()
+	var preview := speed * RaceCar.PEDAL_LOOKAHEAD
+	var limit := line.brake_speed_at(_last_distance + preview)
+	var target: float = limit * lerpf(RaceCar.BRAKE_MARGIN[brake_assist], 1.0, smoothstep(75, 98, limit))
+	if speed_assist == 2:
+		if gas > 0.0:
+			auto_armed = true
+		var facing := Vector3(sin(player.heading), 0, -cos(player.heading))
+		if player.surface_grip < 0.8 or facing.dot(route.direction(_last_distance)) < 0.5:
+			auto_armed = false
+		if auto_armed:
+			gas = 1.0
+	if speed_assist != 0:
+		gas *= smoothstep(0, RaceCar.PEDAL_BAND, target - speed)
+	if brake_assist != 0:
+		assisted_brake = clampf((speed - target) * 0.85, 0.0, RaceCar.BRAKE_AUTHORITY[brake_assist])
+	return Vector2(gas if assisted_brake == 0.0 else 0.0, assisted_brake)
+
+
 func reset() -> void:
+	auto_armed = false
+	assisted_brake = 0.0
+	_pass_time = 0.0
+	_lane_hold = 0.0
 	countdown = START_TIME
 	seconds = 0.0
 	finished = false
@@ -93,6 +141,7 @@ func reset() -> void:
 		ai.pace = [0.76, 0.88, 0.99][difficulty] * [0.965, 0.91, 1.02, 0.95, 1.05][i]
 		ai.passing = 0.0
 		ai.finished = false
+		ai.braking = false
 		ai.wheel_angle = 0.0
 		_pose(ai, 0.0)
 		ai.previous = ai.current
@@ -176,6 +225,7 @@ func update(distance: float, delta: float, complete: bool) -> void:
 			continue
 		_decide(ai, delta)
 		var accel := minf(11.8 + ai.speed * 0.12, 800 / maxf(1, ai.speed)) * ai.pace
+		ai.braking = ai.target < ai.speed - 0.25
 		ai.speed = move_toward(ai.speed, ai.target, delta * (accel if ai.target > ai.speed else 45.0))
 		ai.progress += ai.speed * delta
 		if ai.progress >= route.length * laps:
@@ -228,7 +278,7 @@ func _pose(ai: Rival, dt: float) -> void:
 	ai.current = Transform3D(Basis.looking_at(forward), route.point(ai.progress, ai.lane))
 	ai.wheel_angle = fmod(ai.wheel_angle - ai.speed * dt / RaceCar.WHEEL_RADIUS, TAU)
 	if absf(gap(progress, ai.progress)) < 65:
-		ai.visual.animate(-back.signed_angle_to(front, Vector3.UP) * 0.6, ai.wheel_angle)
+		ai.visual.animate(-back.signed_angle_to(front, Vector3.UP) * 0.6, ai.wheel_angle, ai.braking)
 
 
 func present(alpha: float) -> void:

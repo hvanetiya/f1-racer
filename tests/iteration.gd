@@ -27,7 +27,9 @@ func _tap(point: Vector2) -> void:
 
 
 func _run() -> void:
+	_test_tilt()
 	var app := Launcher.instantiate()
+	app.aids.save_path = ""
 	root.add_child(app)
 	await process_frame
 	app.setup.laps = 1
@@ -36,8 +38,12 @@ func _run() -> void:
 		app.setup._preset(selection % 2)
 		var assist: int = [2, 0, 1, 0, 2][selection]
 		var visible := selection in [0, 1, 4]
-		_tap(app.setup._assists[assist].get_global_rect().get_center())
-		_tap(app.setup._guides[int(visible)].get_global_rect().get_center())
+		_tap(app.setup.aids_button.get_global_rect().get_center())
+		_check(app.aids.visible, "Driving aids screen")
+		_tap(app.aids.buttons[0][assist].get_global_rect().get_center())
+		_tap(app.aids.buttons[3][int(visible)].get_global_rect().get_center())
+		_tap(Vector2(1140, 62))
+		_check(not app.aids.visible, "Close driving aids")
 		app._start()
 		var game = app.game
 		game.set_physics_process(false)
@@ -53,6 +59,12 @@ func _run() -> void:
 		_check(game.race.rank == 3 and game.race.rivals.size() == 5, "Grid")
 		_tap(game.timing.pause_button.get_global_rect().get_center())
 		_check(game.paused, "Pause")
+		_tap(game.timing.aids_button.get_global_rect().get_center())
+		_check(app.aids.visible and game.paused, "Paused settings")
+		_tap(app.aids.buttons[1][1].get_global_rect().get_center())
+		_tap(app.aids.buttons[2][2].get_global_rect().get_center())
+		_tap(Vector2(1140, 62))
+		_check(game.paused and game.race.brake_assist == 1 and game.race.speed_assist == 2, "Pedal settings")
 		_tap(game.timing.resume.get_global_rect().get_center())
 		_check(not game.paused, "Resume")
 		# Follow every timing gate without replacing the user's best time.
@@ -69,7 +81,13 @@ func _run() -> void:
 		_check(game.timing.lap == 0 and car.velocity == Vector2.ZERO, "Restart")
 		_check(game.race.assist == assist and game.race.show_line == visible, "Restart aid settings")
 		_test_line(game.race)
-		_drive_lap(game)
+		if selection == 0:
+			_test_pedals(game.race)
+			_test_pass(game.race)
+			game._restart()
+		_drive_lap(game, false)
+		game._restart()
+		_drive_lap(game, true)
 		game._restart()
 		if selection == 0:
 			car.set_controls(0, 1, 0)
@@ -113,35 +131,113 @@ func _test_line(race: Race) -> void:
 	print("Predicted lap %.2fs (centre %.2fs)" % [plan.seconds, baseline])
 
 
-# Only the test operates the pedals. Use the real steering filter, tyres and
-# surface checks, starting from the grid without traffic or position resets.
-func _drive_lap(game) -> void:
+func _test_tilt() -> void:
+	var tilt := preload("res://tilt.gd").new()
+	tilt.sample(DT, 0, Vector3(1, -9, 0))
+	tilt.centre()
+	_check(is_zero_approx(tilt.sample(DT, 0, Vector3(1, -9, 0))), "Tilt neutral")
+	_check(tilt.sample(DT, -2, Vector3(1.5, -9, 0)) > 0, "Gyro clockwise")
+	_check(tilt.sample(DT, 0, Vector3.ZERO) == 0 and not tilt.valid, "Flat phone")
+	var prev := 0.0
+	for angle in range(2, 36):
+		var amount := tilt.steering(angle)
+		_check(amount > prev and amount == -tilt.steering(-angle), "Proportional tilt")
+		prev = amount
+	tilt.full_lock = 15
+	_check(tilt.steering(15) == 1, "High sensitivity")
+	tilt.full_lock = 60
+	_check(tilt.steering(15) < 0.25, "Low sensitivity")
+
+
+func _test_pedals(race: Race) -> void:
+	race._last_distance = 900
+	race.player.velocity = Vector2(0, -48)
+	race.speed_assist = 0
+	race.brake_assist = 0
+	_check(race.pedals(1, 0) == Vector2.RIGHT, "Both pedal aids off")
+	race.speed_assist = 1
+	_check(race.pedals(1, 0) == Vector2.ZERO, "Limit cuts throttle without braking")
+	race.brake_assist = 1
+	var light := race.pedals(1, 0)
+	race.brake_assist = 2
+	var strong := race.pedals(1, 0)
+	_check(strong.x == 0 and strong.y > light.y and light.y > 0, "Brake strength")
+	race.speed_assist = 2
+	race.player.velocity = Vector2.ZERO
+	_check(race.pedals(0, 0) == Vector2.ZERO, "Auto requires initial gas")
+	race.pedals(1, 0)
+	_check(race.pedals(0, 0) == Vector2.RIGHT, "Auto throttle")
+	_check(race.pedals(1, 1) == Vector2.DOWN, "Brake overrides auto")
+	race.player.surface_grip = 0.52
+	_check(race.pedals(0, 0).x == 0 and not race.auto_armed, "Auto cancels off track")
+
+
+# A slower rival holds the middle of the straight. Use the default tilt curve,
+# steer out, unwind, then hold the phone level while the cars overlap.
+func _test_pass(race: Race) -> void:
+	var tilt := preload("res://tilt.gd").new()
+	var car := race.player
+	var saved := race.assist
+	for level in [1, 2]:
+		race.reset()
+		race.assist = level
+		car.position = race.route.point(250)
+		car.velocity = Vector2(0, -52)
+		var ai := race.rivals[0]
+		for other in race.rivals:
+			other.finished = other != ai
+		ai.lane = 0
+		ai.progress = 275
+		for tick in 136:
+			race._last_distance = -car.position.z
+			race.progress = race._last_distance
+			race._lane = car.position.x
+			var angle := 9.0 if tick < 34 else (-7.38 if tick < 62 else 0.0)
+			car.set_controls(race.steering(tilt.steering(angle), DT), 1, 0)
+			car.advance(DT)
+			ai.progress += 39 * DT
+			_check(absf(car.position.x) < 4.8, "Pass outside track")
+			if absf(ai.progress + car.position.z) < Race.GAP:
+				_check(car.position.x > Race.WIDTH, "Assist pulled into rival")
+		_check(-car.position.z > ai.progress + Race.GAP, "Pass incomplete")
+	race.assist = saved
+
+
+# Run the original reference lap and another with the actual pedal controller.
+func _drive_lap(game, automatic: bool) -> void:
 	var race: Race = game.race
 	var car := race.player
 	var route := race.route
 	var saved := race.assist
+	if automatic:
+		race.brake_assist = 2
+		race.speed_assist = 2
 	for ai in race.rivals:
 		ai.finished = true
 	car.velocity = Vector2(0, -15)
 	race.assist = 0
-	_check(race.steering(-0.2) == -0.2, "Manual steering")
+	_check(race.steering(-0.2, DT) == -0.2, "Manual steering")
 	race.assist = 1
-	var light := race.steering(0.0)
+	var light := race.steering(0.0, DT)
 	race.assist = 2
-	_check(light > 0 and race.steering(0.0) > light, "Assist strength")
-	_check(race.steering(-0.8) == -0.8, "Driver override")
+	_check(light > 0 and race.steering(0.0, DT) > light, "Assist strength")
+	_check(race.steering(-0.8, DT) == -0.8, "Driver override")
 	car.velocity = Vector2.ZERO
-	_check(race.steering(0) == 0, "Stationary steering")
+	_check(race.steering(0, DT) == 0, "Stationary steering")
 	var previous := 0.0
 	for tick in 12000:
 		var speed := car.velocity.length()
 		var sample := wrapf(game.circuit.distance + speed * 0.09, 0, route.length) / route.step
 		var i := floori(sample)
 		var target := lerpf(race.line.speed[i], race.line.speed[(i + 1) % route.count], sample - i)
-		var steer := race.steering(0.0)
+		var steer := race.steering(0.0, DT)
 		_check(absf(previous - steer) < 0.12, "Steering jump")
 		previous = steer
-		car.set_controls(steer, (target - speed) * 1.6, (speed - target) * 1.2)
+		if automatic:
+			var pedals := race.pedals(float(tick == 0), 0)
+			car.set_controls(steer, pedals.x, pedals.y)
+		else:
+			car.set_controls(steer, (target - speed) * 1.6, (speed - target) * 1.2)
 		car.advance(DT)
 		game.circuit.check_rail(car, DT)
 		race.update(game.circuit.distance, DT, false)

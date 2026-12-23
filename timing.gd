@@ -1,11 +1,13 @@
 extends Control
 
+signal aids_requested
 signal restart_requested
 signal toggle_requested
 signal menu_requested
 const UI = preload("res://race_button.gd")
 var overlay: ColorRect
 var resume: Button
+var aids_button: Button
 var pause_button: Button
 
 const Route = preload("res://monza_route.gd")
@@ -58,6 +60,9 @@ func setup(path: Route, event: Race) -> void:
 	overlay.add_child(resume)
 	resume.configure("Resume", Rect2(462, 295, 356, 66), toggle_requested.emit, 22)
 	resume.highlight(true)
+	aids_button = UI.new()
+	overlay.add_child(aids_button)
+	aids_button.configure("Driving aids & tilt", Rect2(462, 538, 356, 66), aids_requested.emit, 21)
 	var retry := UI.new()
 	overlay.add_child(retry)
 	retry.configure("Restart race", Rect2(462, 376, 356, 66), restart_requested.emit, 21)
@@ -71,6 +76,7 @@ func setup(path: Route, event: Race) -> void:
 func show_overlay(paused: bool) -> void:
 	overlay.visible = paused
 	resume.visible = not race.finished
+	aids_button.visible = not race.finished and not aids_requested.get_connections().is_empty()
 	overlay.color = Color("#080f1944" if race.finished else "#080f19bb")
 	queue_redraw()
 
@@ -180,5 +186,9 @@ func _draw() -> void:
 		var lit := car.rpm / RaceCar.REDLINE > (i + 1) / 17.0
 		var color := Color("#ff462f") if i >= 13 else ACCENT
 		draw_rect(Rect2(990 + i * 15.4, 588, 12, 8), color if lit else Color("#435065"))
-	if car.draft > 0.2:
+	if race.assisted_brake > 0.05:
+		_text(Vector2(993, 676), "BRAKE ASSIST", 13, Color("#ff7171"))
+	elif race.speed_assist == 2 and race.countdown <= 0.0:
+		_text(Vector2(993, 676), "AUTO GAS" if race.auto_armed else "TAP GAS", 13, ACCENT)
+	elif car.draft > 0.2:
 		_text(Vector2(993, 676), "SLIPSTREAM", 13, ACCENT)

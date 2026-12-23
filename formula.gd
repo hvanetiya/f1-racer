@@ -1,81 +1,146 @@
 extends Node3D
 
 const Geometry = preload("res://geometry.gd")
-const CARBON := Color("#17191c")
-const EDGE := Color("#303237")
-const BLACK := Color("#0a0b0d")
-const SATIN := Color("#292c31")
-const STEEL := Color("#8894a1")
+const CARBON := Color("#232831")
+const EDGE := Color("#404853")
+const BLACK := Color("#0b0f16")
+const SATIN := Color("#333945")
+const STEEL := Color("#a4afbb")
+const PAINT := [Color("#ff6020"), Color("#16dbc2"), Color("#ffe32e"),
+	Color("#54a4ff"), Color("#eb325c"), Color("#b283ff")]
 
+# All six cars use the same generated parts. Only paint and lights vary.
+static var _carbon: ArrayMesh
+static var _paint: ArrayMesh
+static var _lights: ArrayMesh
+static var _rubber: Array[ArrayMesh] = []
+static var _shadow: PlaneMesh
 var wheels: Array[MeshInstance3D] = []
+var _leds := StandardMaterial3D.new()
+var _braking := false
 
 
-func build(front: float, rear: float, radius: float) -> void:
-	var body := Geometry.new()
-	body.project_faces = true
-	# Floor, nose, sidepods and tapered engine cover, facing local -Z.
-	body.box(Vector3(0, 0.12, 0.24), Vector3(1.58, 0.08, 3.24), BLACK)
-	_shell(body, -2.65, -0.45, 0.12, 0.36, 0.22, 0.65, CARBON)
-	_shell(body, -0.45, 1.96, 0.36, 0.23, 0.65, 0.38, CARBON)
-	_shell(body, 0.32, 1.72, 0.27, 0.11, 1.05, 0.42, EDGE)
-	body.box(Vector3(0, 0.92, 0.31), Vector3(0.26, 0.17, 0.08), BLACK)
-	body.box(Vector3(0, 1.07, 0.35), Vector3(0.32, 0.045, 0.08), SATIN)
-	# Helmet, visor and cockpit hoop.
-	body.tube(Vector3(0, 0.58, -0.14), Vector3(0, 0.85, -0.14), 0.19, 0.15, SATIN, 12)
-	body.box(Vector3(0, 0.75, -0.28), Vector3(0.29, 0.09, 0.09), BLACK)
-	body.tube(Vector3(0, 0.62, -0.61), Vector3(0, 0.86, -0.51), 0.025, 0.025, BLACK)
-	for s in range(-1, 2, 2):
-		var x := float(s)
-		_shell(body, -0.62, 1.48, 0.32, 0.1, 0.55, 0.27, CARBON, 0.49*x)
-		body.tube(Vector3(0, 0.86, -0.51), Vector3(0.29*x, 0.86, -0.22), 0.026, 0.026, BLACK)
-		body.tube(Vector3(0.29*x, 0.86, -0.22), Vector3(0.24*x, 0.68, 0.32), 0.026, 0.026, BLACK)
-		body.box(Vector3(0.52*x, 0.64, -0.54), Vector3(0.2, 0.085, 0.1), SATIN)
-		body.tube(Vector3(0.3*x, 0.5, -0.54), Vector3(0.5*x, 0.64, -0.54), 0.022, 0.022, BLACK)
-		# Intake lip, cooling slots, floor fences and lower wishbones.
-		body.box(Vector3(0.54*x, 0.38, -0.632), Vector3(0.4, 0.19, 0.026), BLACK)
-		for slot in 7:
-			var z := -0.28 + slot * 0.105
-			body.box(Vector3(0.5*x, 0.51 - slot*0.014, z), Vector3(0.25, 0.025, 0.038), BLACK)
-		body.box(Vector3(0.79*x, 0.18, 0.19), Vector3(0.03, 0.14, 2.24), CARBON)
-		for z in [-front, rear]:
-			for arm in [-0.34, 0.34]:
-				body.tube(Vector3(0.19*x, 0.48, z+arm), Vector3(0.87*x, 0.4, z), 0.028, 0.018, SATIN)
-			body.tube(Vector3(0.16*x, 0.57, z), Vector3(0.81*x, 0.2, z), 0.027, 0.02, STEEL)
-		for blade in 3:
-			body.box(Vector3(0.63*x, 0.19+blade*0.047, -2.63+blade*0.088),
-					Vector3(0.73, 0.024, 0.13), EDGE, Basis(Vector3.RIGHT, -0.15))
-		# Wing endplates, supports and diffuser vanes.
-		body.box(Vector3(1.01*x, 0.19, -2.54), Vector3(0.045, 0.26, 0.54), CARBON)
-		body.box(Vector3(0.81*x, 0.77, 2.1), Vector3(0.055, 0.52, 0.54), CARBON)
-		body.box(Vector3(0.16*x, 0.55, 2.04), Vector3(0.05, 0.72, 0.13), BLACK)
-		for j in 3:
-			body.box(Vector3(x*(0.21+j*0.18), 0.15, 1.95), Vector3(0.03, 0.19, 0.54), EDGE)
-		for z in [-front, rear]:
-			for offset in [-0.37, 0.37]:
-				body.tube(Vector3(0.2*x, 0.29, z+offset), Vector3(0.99*x, radius, z), 0.04, 0.026, BLACK)
-			var wheel := _wheel(x, radius, z > 0)
-			wheel.position = Vector3(0.99*x, radius, z)
+func build(front: float, rear: float, radius: float, livery := 0) -> void:
+	if not _carbon:
+		_generate(front, rear, radius)
+	_part(_carbon, "Carbon")
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = PAINT[livery]
+	paint.roughness = 0.23
+	paint.metallic = 0.22
+	_part(_paint, "Livery").material_override = paint
+	_leds.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_leds.albedo_color = Color("#9b1828")
+	_part(_lights, "TailLights").material_override = _leds
+	var shade := _part(_shadow, "ContactShadow")
+	shade.position = Vector3(0, 0.027, -0.14)
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for s in [-1, 1]:
+		for axle in 2:
+			var wheel := _part(_rubber[axle], "Wheel%d" % wheels.size())
+			wheel.position = Vector3(0.91 * s, radius, -front if axle == 0 else rear)
 			wheels.append(wheel)
-	body.box(Vector3(0, 0.14, -2.59), Vector3(2, 0.065, 0.45), CARBON)
-	body.box(Vector3(0, 0.22, -2.4), Vector3(2, 0.04, 0.16), SATIN)
-	body.box(Vector3(0, 0.72, 2.03), Vector3(1.6, 0.075, 0.32), EDGE)
-	body.box(Vector3(0, 0.92, 2.16), Vector3(1.6, 0.17, 0.32), CARBON)
-	body.box(Vector3(0, 1.015, 2.19), Vector3(1.62, 0.026, 0.29), SATIN)
-	body.box(Vector3(0, 0.32, 2.17), Vector3(0.2, 0.19, 0.08), BLACK)
-	for i in 3:
-		body.box(Vector3(0, 0.265+i*0.055, 2.22), Vector3(0.14, 0.034, 0.015), Color("#ff2424"))
-	# Hollow tailpipe, main plane, DRS pivot, split diffuser.
-	body.tube(Vector3(0, 0.51, 1.6), Vector3(0, 0.51, 2.17), 0.097, 0.085, STEEL, 12)
-	body.tube(Vector3(0, 0.51, 2.17), Vector3(0, 0.51, 2.18), 0.071, 0.071, BLACK, 12)
-	body.box(Vector3(0, 0.86, 2.28), Vector3(1.58, 0.036, 0.15), EDGE, Basis(Vector3.RIGHT, -0.32))
-	body.box(Vector3(0, 1.037, 2.08), Vector3(0.09, 0.06, 0.32), BLACK)
-	body.box(Vector3(0, 0.175, 1.89), Vector3(1.48, 0.039, 0.62), SATIN, Basis(Vector3.RIGHT, -0.14))
+	animate(0, 0)
+
+
+func _part(mesh: Mesh, title: String) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.name = title
+	part.mesh = mesh
+	add_child(part)
+	return part
+
+
+func _generate(front: float, rear: float, radius: float) -> void:
+	var g := Geometry.new()
+	var trim := Geometry.new()
+	var lights := Geometry.new()
+	g.project_faces = true
+	g.box(Vector3(0, 0.114, 0.28), Vector3(1.64, 0.06, 2.6), BLACK)
+	# Cross sections from nose cone to gearbox, with a separate airbox spine.
+	_loft(g, [
+		[-2.82, 0.18, 0.23, 0.055], [-2.73, 0.13, 0.29, 0.105],
+		[-2.17, 0.16, 0.41, 0.15], [-1.63, 0.21, 0.51, 0.205],
+		[-1.04, 0.13, 0.57, 0.27], [-0.59, 0.12, 0.63, 0.34],
+		[0.20, 0.12, 0.65, 0.38], [0.85, 0.12, 0.56, 0.33],
+		[1.62, 0.14, 0.44, 0.23], [2.13, 0.20, 0.42, 0.14]], CARBON)
+	_loft(g, [[0.16, 0.47, 0.93, 0.13], [0.32, 0.39, 1.075, 0.195],
+		[0.62, 0.35, 1.01, 0.19], [1.12, 0.29, 0.77, 0.17],
+		[1.7, 0.29, 0.57, 0.124], [1.99, 0.31, 0.50, 0.105]], SATIN)
+	_loft(trim, [[0.20, 0.84, 1.07, 0.139], [0.44, 0.91, 1.10, 0.127],
+		[0.94, 0.81, 0.88, 0.066], [1.58, 0.59, 0.625, 0.036]], Color.WHITE)
+	_loft(g, [[0.184, 0.888, 1.039, 0.11], [0.27, 0.888, 1.039, 0.11]], BLACK)
+	# Helmet, wraparound visor, cockpit padding and curved halo.
+	_loft(g, [[-0.54, 0.53, 0.63, 0.12], [-0.33, 0.52, 0.64, 0.26],
+		[0.12, 0.50, 0.67, 0.25]], BLACK)
+	_loft(trim, [[-0.29, 0.64, 0.8, 0.08], [-0.20, 0.59, 0.897, 0.146],
+		[-0.065, 0.57, 0.91, 0.158], [0.058, 0.63, 0.84, 0.085]], Color.WHITE)
+	_loft(g, [[-0.307, 0.725, 0.793, 0.102], [-0.19, 0.70, 0.815, 0.158],
+		[-0.105, 0.724, 0.79, 0.16]], Color("#092333"))
+	g.tube(Vector3(0, 0.60, -0.64), Vector3(0, 0.864, -0.52), 0.035, 0.022, BLACK)
+	for side in [-1, 1]:
+		var x := float(side)
+		var last := Vector3(0, 0.864, -0.52)
+		for i in range(1, 9):
+			var t := i * PI / 12.0
+			var next := Vector3(x * 0.304 * sin(t), 0.864 - 0.08 * pow(i / 8.0, 4), -0.105 - 0.415 * cos(t))
+			g.tube(last, next, 0.026, 0.026, CARBON)
+			last = next
+		g.tube(last, Vector3(x * 0.23, 0.61, 0.24), 0.03, 0.055, CARBON)
+		g.tube(Vector3(x * 0.28, 0.54, -0.59), Vector3(x * 0.59, 0.64, -0.54), 0.019, 0.016, CARBON)
+		_loft(trim, [[-0.61, 0.62, 0.66, 0.052], [-0.526, 0.593, 0.68, 0.11]], Color.WHITE, x * 0.585)
+		g.box(Vector3(x * 0.585, 0.636, -0.521), Vector3(0.145, 0.046, 0.012), STEEL)
+		# Undercut sidepods, painted intake lips, cooling louvres and floor edges.
+		_loft(g, [[-0.55, 0.305, 0.555, 0.255], [-0.39, 0.22, 0.586, 0.32],
+			[0.04, 0.14, 0.565, 0.35], [0.47, 0.14, 0.475, 0.31],
+			[0.93, 0.14, 0.31, 0.205], [1.32, 0.141, 0.204, 0.085]], CARBON, x * 0.495)
+		_loft(trim, [[-0.58, 0.324, 0.56, 0.26], [-0.44, 0.314, 0.583, 0.313]], Color.WHITE, x * 0.495)
+		_loft(g, [[-0.59, 0.35, 0.528, 0.23], [-0.55, 0.35, 0.53, 0.24]], BLACK, x * 0.495)
+		for slot in 8:
+			var z := -0.27 + slot * 0.084
+			g.box(Vector3(0.524*x, 0.58 - slot * 0.009, z), Vector3(0.258, 0.015, 0.043), BLACK, Basis(Vector3.RIGHT, -0.24))
+		trim.tube(Vector3(x * 0.804, 0.47, -0.44), Vector3(x * 0.83, 0.415, 0.18), 0.019, 0.032, Color.WHITE)
+		trim.tube(Vector3(x * 0.83, 0.415, 0.18), Vector3(x * 0.59, 0.21, 1.12), 0.032, 0.008, Color.WHITE)
+		g.box(Vector3(x * 0.808, 0.161, 0.13), Vector3(0.028, 0.09, 2.3), EDGE)
+		trim.box(Vector3(x * 0.816, 0.204, 0.14), Vector3(0.018, 0.012, 2.25), Color.WHITE)
+		for z in [-front, rear]:
+			for arm in [-0.36, 0.36]:
+				g.tube(Vector3(0.17*x, 0.47, z+arm), Vector3(0.86*x, 0.42, z), 0.03, 0.021, SATIN)
+				g.tube(Vector3(0.17*x, 0.21, z+arm), Vector3(0.86*x, 0.23, z), 0.034, 0.022, BLACK)
+			g.tube(Vector3(0.16*x, 0.56, z), Vector3(0.81*x, 0.22, z), 0.024, 0.017, STEEL)
+		trim.tube(Vector3(0.035*x, 0.288, -2.7), Vector3(0.084*x, 0.514, -1.27), 0.012, 0.02, Color.WHITE)
+		g.box(Vector3(0.083*x, 0.186, -2.69), Vector3(0.032, 0.13, 0.146), SATIN)
+		# Rear wing pylons, upper light strips, wing fences and diffuser vanes.
+		g.tube(Vector3(0.14*x, 0.27, 1.76), Vector3(0.14*x, 0.83, 2.13), 0.042, 0.028, BLACK)
+		g.box(Vector3(x * 0.73, 0.797, 2.069), Vector3(0.043, 0.452, 0.51), SATIN, Basis(Vector3.RIGHT, -0.12))
+		lights.box(Vector3(x * 0.73, 0.765, 2.339), Vector3(0.027, 0.235, 0.018), Color.WHITE)
+		trim.box(Vector3(x * 0.73, 1.036, 2.045), Vector3(0.056, 0.033, 0.51), Color.WHITE, Basis(Vector3.RIGHT, -0.12))
+		g.box(Vector3(x * 1.016, 0.176, -2.563), Vector3(0.032, 0.22, 0.587), CARBON)
+		trim.box(Vector3(x * 1.017, 0.287, -2.56), Vector3(0.04, 0.027, 0.58), Color.WHITE)
+		for j in 4:
+			g.box(Vector3(x*(0.17+j*0.132), 0.143, 1.96), Vector3(0.018, 0.187, 0.60), EDGE)
+	_wing(g, trim, 0.73, 2.014, 0.705, 0.37, 0.087)
+	_flap(g, trim)
+	_wing(g, trim, 0.685, 1.975, 0.431, 0.243, 0.045)
+	for blade in 4:
+		_wing(g, trim, 1.015, -2.755 + 0.135 * blade, 0.105 + 0.038 * blade, 0.204, 0.028)
+	g.box(Vector3(0, 0.94, 2.13), Vector3(0.076, 0.073, 0.24), EDGE)
+	g.box(Vector3(0, 0.173, 1.88), Vector3(1.28, 0.052, 0.76), SATIN, Basis(Vector3.RIGHT, -0.16))
+	g.tube(Vector3(0, 0.46, 1.65), Vector3(0, 0.48, 2.16), 0.101, 0.084, STEEL, 16)
+	g.tube(Vector3(0, 0.48, 2.16), Vector3(0, 0.48, 2.17), 0.071, 0.071, BLACK, 16)
+	g.box(Vector3(0, 0.302, 2.19), Vector3(0.168, 0.201, 0.085), BLACK)
+	for i in 4:
+		lights.box(Vector3(0, 0.239 + i*0.042, 2.237), Vector3(0.122, 0.029, 0.012), Color.WHITE)
 	var finish := StandardMaterial3D.new()
 	finish.albedo_texture = _weave()
-	finish.uv1_scale = Vector3(4, 4, 1)
-	finish.metallic = 0.32
-	finish.roughness = 0.38
-	body.bake(self, "Carbon", finish)
+	finish.uv1_scale = Vector3(13, 13, 1)
+	finish.metallic = 0.4
+	finish.roughness = 0.26
+	_carbon = g.mesh(finish)
+	_paint = trim.mesh()
+	_lights = lights.mesh()
+	_rubber = [_wheel(radius, 0.166), _wheel(radius, 0.205)]
+	_shadow = _contact_patch()
 
 
 func _weave() -> ImageTexture:
@@ -90,35 +155,154 @@ func _weave() -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 
-func _shell(g, a: float, b: float, w: float, v: float, h: float, k: float, color: Color, x := 0.0) -> void:
-	var p := Vector3(x, 0, a)
-	var q := Vector3(x, 0, b)
-	var start := [p+Vector3(-w, 0.15, 0), p+Vector3(w, 0.15, 0), p+Vector3(w*0.68, h, 0), p+Vector3(-w*0.68, h, 0)]
-	var end := [q+Vector3(-v, 0.15, 0), q+Vector3(v, 0.15, 0), q+Vector3(v*0.68, k, 0), q+Vector3(-v*0.68, k, 0)]
-	for i in 4:
-		g.quad(start[i-1], start[i], end[i], end[i-1], color)
-	g.quad(start[3], start[2], start[1], start[0], color)
-	g.quad(end[0], end[1], end[2], end[3], color)
+
+# Rounded cross sections. Each row is longitudinal position, bottom, top, half width.
+func _loft(g: Geometry, rows: Array, color: Color, x := 0.0) -> void:
+	const SIDES := 16
+	var last := PackedVector3Array()
+	var normals := PackedVector3Array()
+	for j in rows.size():
+		var row: Array = rows[j]
+		var mid: float = (row[1] + row[2]) * 0.5
+		var h: float = (row[2] - row[1]) * 0.5
+		var centre := Vector3(x, mid, row[0])
+		var ring := PackedVector3Array()
+		var ns := PackedVector3Array()
+		for i in SIDES:
+			var cs := Vector2.from_angle(TAU * i / SIDES)
+			ring.append(centre + Vector3(cs.x * row[3], cs.y * h, 0))
+			ns.append(Vector3(cs.x / row[3], cs.y / h, 0).normalized())
+		for i in SIDES:
+			if j == 0:
+				g.triangle(centre, ring[i], ring[i-1], color)
+				continue
+			if j == rows.size()-1:
+				g.triangle(centre, ring[i-1], ring[i], color)
+			for index in [0, 2, 1, 0, 3, 2]:
+				var k := i - 1 if index in [0, 3] else i
+				var p := last[k] if index < 2 else ring[k]
+				g.surface.set_normal(normals[k] if index < 2 else ns[k])
+				g.surface.set_color(color)
+				g.surface.set_uv(Vector2(p.z, p.y + p.x))
+				g.surface.add_vertex(p)
+		last = ring
+		normals = ns
 
 
-func _wheel(side: float, r: float, rear: bool) -> MeshInstance3D:
+# Swept airfoil with a dropped centre and a narrow painted trailing edge.
+func _wing(g: Geometry, trim: Geometry, width: float, z: float, height: float, chord: float, bow: float) -> void:
+	var last := PackedVector3Array()
+	for i in range(-10, 11):
+		var t := i * 0.1
+		var rise := bow * t * t
+		var p := Vector3(t * width, height + rise, z + absf(t) * 0.047)
+		var ring := PackedVector3Array()
+		for section in [Vector2(-0.5, 0), Vector2(-0.26, 0.11), Vector2(0.4, 0.34),
+				Vector2(0.5, 0.4), Vector2(0.5, 0.29), Vector2(-0.26, -0.08)]:
+			ring.append(p + Vector3(0, section.y, section.x) * chord)
+		if not last.is_empty():
+			for j in ring.size():
+				var part := trim if j == 3 or (j == 2 and absf(t - 0.05) > 0.78) else g
+				part.quad(last[j-1], last[j], ring[j], ring[j-1], EDGE if j == 4 else CARBON)
+		last = ring
+
+
+# Adjustable top flap with a rolled upper lip and inlaid diagonal flashes.
+func _flap(g: Geometry, trim: Geometry) -> void:
+	var last := PackedVector3Array()
+	for i in range(-10, 11):
+		var x := 0.073 * i
+		var bow := 0.157 * x * x
+		var ring := PackedVector3Array()
+		for p in [Vector2(2.016, 0.809), Vector2(2.16, 0.934), Vector2(2.231, 0.986),
+				Vector2(2.258, 0.969), Vector2(2.267, 0.831), Vector2(2.20, 0.811)]:
+			ring.append(Vector3(x, p.y + bow, p.x))
+		if not last.is_empty():
+			for j in ring.size():
+				var part := trim if j == 3 or (j == 4 and absf(x - 0.0365) > 0.635) else g
+				part.quad(last[j-1], last[j], ring[j], ring[j-1], CARBON)
+		last = ring
+	for side in [-1.0, 1.0]:
+		for i in 3:
+			var half_width := 0.021 if i < 2 else 0.009
+			var x: float = (0.50 - i * 0.083) * side
+			var a := Vector3(x, 0.838 + x*x*0.157, 2.269)
+			var b := a + Vector3(0.069, 0.123, -0.007)
+			var right := Vector3.RIGHT * half_width
+			trim.quad(a-right, a+right, b+right, b-right, Color.WHITE)
+	# The three slashes echo the menu insignia without using team logos.
+	for i in range(-1, 2):
+		var a := Vector3(0.074*i - 0.026, 0.853, 2.269)
+		var b := a + Vector3(0.042, 0.091, -0.006)
+		var right := Vector3.RIGHT * 0.021
+		g.quad(a-right, a+right, b+right, b-right, Color.WHITE)
+
+
+# Continuous rounded tyre shoulders and recessed wheel covers, with a
+# contrasting sidewall ring and index marks so rotation is visible.
+func _wheel(r: float, width: float) -> ArrayMesh:
 	var g := Geometry.new()
-	var width := 0.225 if rear else 0.18
-	var out := Vector3.RIGHT * side
-	g.tube(-out*width, out*width, r, r, Color("#181b21"), 20)
-	g.tube(out*width, out*(width+0.008), r*0.84, r*0.84, SATIN, 20)
-	g.tube(out*(width+0.008), out*(width+0.016), r*0.78, r*0.78, BLACK, 20)
-	for bolt in 6:
-		var radial := Vector3.UP.rotated(Vector3.RIGHT, TAU * bolt / 6) * 0.095
-		g.tube(radial + out*(width+0.025), radial + out*(width+0.034), 0.014, 0.014, STEEL, 5)
-	for i in 5:
-		g.box(out*(width+0.02), Vector3(0.016, 0.025, r*1.18), STEEL, Basis(Vector3.RIGHT, i*PI/5))
-	g.tube(out*(width+0.028), out*(width+0.045), 0.08, 0.06, CARBON)
-	g.box(out*(width-0.045)+Vector3.UP*r, Vector3(0.07, 0.006, 0.046), STEEL)
-	var axle := "RearWheel" if rear else "FrontWheel"
-	return g.bake(self, axle + ("Left" if side < 0 else "Right"))
+	var rubber := Color("#23252a")
+	var last := PackedVector3Array()
+	var bands := [
+		[-width, 0.68, BLACK], [-width, 0.93, rubber], [-width + 0.016, 0.986, SATIN],
+		[-width + 0.036, 1.0, rubber], [width - 0.036, 1.0, rubber],
+		[width - 0.016, 0.986, rubber], [width, 0.93, SATIN],
+		[width + 0.004, 0.87, rubber], [width + 0.005, 0.846, Color("#ffce59")],
+		[width, 0.72, BLACK], [width, 0.69, STEEL], [width - 0.016, 0.64, BLACK]]
+	for band in bands:
+		var ring := PackedVector3Array()
+		for j in 32:
+			ring.append(Vector3.RIGHT * band[0] + Vector3.UP.rotated(Vector3.RIGHT, TAU * j / 32) * r * band[1])
+		if not last.is_empty():
+			for j in 32:
+				# Smooth normals around the tyre while retaining the sidewall profile.
+				var section := Vector2(band[0] - last[0].x, ring[0].y - last[0].y)
+				var normal := Vector3(-section.y, section.x, 0).normalized()
+				g.surface.set_color(band[2])
+				for index in [0, 2, 1, 0, 3, 2]:
+					var k := j - 1 if index in [0, 3] else j
+					g.surface.set_normal(normal.rotated(Vector3.RIGHT, k * TAU / 32))
+					g.surface.set_uv(Vector2.ZERO)
+					g.surface.add_vertex(last[k] if index < 2 else ring[k])
+		last = ring
+	g.tube(Vector3.LEFT * width, Vector3.RIGHT * (width-0.016), r*0.69, r*0.65, BLACK, 32)
+	for i in 12:
+		var axes := Basis(Vector3.RIGHT, TAU * i / 12)
+		g.box(axes * Vector3(width-0.008, 0.137, 0.025), Vector3(0.014, 0.15, 0.025), EDGE, axes)
+		if i % 4 == 0:
+			g.box(axes * Vector3(width+0.006, r*0.78, 0), Vector3(0.004, 0.018, 0.074), Color("#f4e4ae"), axes)
+	g.tube(Vector3.RIGHT * (width-0.018), Vector3.RIGHT * (width+0.007), 0.076, 0.058, STEEL, 12)
+	g.tube(Vector3.RIGHT * width, Vector3.RIGHT * (width+0.014), 0.042, 0.036, BLACK, 8)
+	var material := StandardMaterial3D.new()
+	material.roughness = 0.83
+	return g.mesh(material)
 
 
-func animate(steer: float, spin: float) -> void:
+func _contact_patch() -> PlaneMesh:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.54, 0.79, 1.0])
+	gradient.colors = PackedColorArray([Color(0, 0, 0, 0.84), Color(0, 0, 0, 0.64), Color(0, 0, 0, 0.32), Color(0, 0, 0, 0)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = gradient
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1, 0.5)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(3.1, 6.65)
+	plane.material = mat
+	return plane
+
+
+func animate(steer: float, spin: float, braking := false) -> void:
+	if braking != _braking:
+		_braking = braking
+		_leds.albedo_color = Color("#ff3028") if braking else Color("#9b1828")
 	for i in wheels.size():
-		wheels[i].rotation = Vector3(spin, -steer if i % 2 == 0 else 0.0, 0)
+		var yaw := -steer if i % 2 == 0 else 0.0
+		var roll := Basis(Vector3.RIGHT, spin)
+		wheels[i].basis = Basis(Vector3.UP, yaw) * roll * Basis(Vector3.UP, PI if i < 2 else 0.0)

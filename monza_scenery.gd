@@ -14,7 +14,7 @@ const STANDS := [
 const BRAKING := [[912, -1], [2109, 1], [2469, -1], [2832, -1], [3909, 1], [5073, -1]]
 
 var high_quality := true
-var _tree := _tree_mesh()
+var _tree: ArrayMesh
 
 
 # One shared, faceted tree, instanced in cullable groups along both sides.
@@ -22,21 +22,34 @@ func _tree_mesh() -> ArrayMesh:
 	var g := Geometry.new()
 	var up := Vector3.UP
 	g.tube(Vector3.ZERO, up * 5, 0.34, 0.24, Color("#634638"), 4)
-	# An irregular crown with no internal caps.
-	var rim := PackedVector3Array()
-	var top := PackedVector3Array()
-	for i in 7:
-		var radial := Vector3.RIGHT.rotated(up, i * TAU / 7)
-		rim.append(radial * (3.9 + 0.45 * sin(i * 4)) + up * (6 + cos(i * 3)))
-		top.append(radial * 2.9 + up * (9.6 + sin(i * 2)))
-	for i in 7:
-		g.triangle(up * 3, rim[i], rim[i - 1], Color("#255533"))
-		g.quad(rim[i - 1], rim[i], top[i], top[i - 1], Color("#397237"))
-		g.triangle(up * 11, top[i - 1], top[i], Color("#60943d"))
+	_canopy(g, Vector3(0, 7.9, 0), 4.05, 0.0)
+	if high_quality:
+		for j in 3:
+			var angle := j * 2.09
+			var offset := Vector3(cos(angle), 0, sin(angle)) * 2.54
+			var centre := offset + up * (5.34 + j * 0.92)
+			g.tube(up * 2.1, centre, 0.14, 0.05, Color("#584331"), 4)
+			_canopy(g, centre, 2.36, angle)
 	return g.mesh()
 
 
+func _canopy(g, centre: Vector3, radius: float, phase: float) -> void:
+	var rim := PackedVector3Array()
+	var top := PackedVector3Array()
+	for i in 8:
+		var radial := Vector3.RIGHT.rotated(Vector3.UP, phase + i * TAU / 8)
+		var outer := radial * (0.94 + 0.13 * sin(phase + i * 5))
+		rim.append(centre + radius * (outer + Vector3.UP * (-0.32 + 0.19 * cos(i * 3))))
+		top.append(centre + radius * (outer * 0.76 + Vector3.UP * (0.42 + 0.14 * sin(i * 3))))
+	for i in 8:
+		var shade := 0.08 + 0.08 * sin(i * 5 + phase)
+		g.triangle(centre - Vector3.UP * radius, rim[i], rim[i - 1], Color("#153f2c"))
+		g.quad(rim[i - 1], rim[i], top[i], top[i - 1], Color("#377340").darkened(shade))
+		g.triangle(centre + Vector3.UP * radius, top[i - 1], top[i], Color("#78a73a").darkened(shade))
+
+
 func prepare(route: Route) -> void:
+	_tree = _tree_mesh()
 	if route.id == 0:
 		route.braking = BRAKING
 		route.stands = STANDS

@@ -2,8 +2,7 @@ extends Control
 class_name RaceControls
 
 var active_touches: Dictionary = {}
-var _roll := 0.0
-var _tilt_valid := false
+var tilt := preload("res://tilt.gd").new()
 
 
 func _ready() -> void:
@@ -12,30 +11,7 @@ func _ready() -> void:
 
 
 func get_steering_input(delta: float) -> float:
-	if not OS.has_feature("android"):
-		return 0.0
-	var gravity := Input.get_gravity()
-	if gravity.is_zero_approx():
-		gravity = Input.get_accelerometer()
-	return _tilt_steering(delta, Input.get_gyroscope().z, gravity)
-
-
-func _tilt_steering(delta: float, gyro_z: float, gravity: Vector3) -> float:
-	# Clockwise is right. Gravity anchors the angle when the phone stops moving.
-	var down := Vector2(gravity.x, -gravity.y)
-	if down.length() < RaceCar.TILT_MIN_GRAVITY:
-		_tilt_valid = false
-		return 0.0
-	var measured := atan2(down.x, down.y)
-	if not _tilt_valid:
-		_roll = measured
-		_tilt_valid = true
-	else:
-		var rate := RaceCar.TILT_FALLBACK if is_zero_approx(gyro_z) else RaceCar.TILT_CORRECTION
-		_roll = lerp_angle(_roll - gyro_z * delta, measured, 1.0 - exp(-rate * delta))
-	var degrees := rad_to_deg(_roll)
-	var amount := inverse_lerp(RaceCar.TILT_DEAD_ZONE, RaceCar.TILT_FULL_LOCK, absf(degrees))
-	return signf(degrees) * clampf(amount, 0.0, 1.0)
+	return tilt.read(delta)
 
 
 func get_throttle_input() -> float:
@@ -66,7 +42,7 @@ func _notification(what: int) -> void:
 
 
 func reset() -> void:
-	_tilt_valid = false
+	tilt.valid = false
 	active_touches.clear()
 
 

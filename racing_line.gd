@@ -130,6 +130,14 @@ func _lap_time(lanes: PackedFloat32Array, profile: PackedFloat32Array) -> float:
 
 
 func lane_at(distance: float) -> float:
+	return _sample(offset, distance)
+
+
+func brake_speed_at(distance: float) -> float:
+	return _sample(brake_limit, distance)
+
+
+func _sample(values: PackedFloat32Array, distance: float) -> float:
 	var sample := wrapf(distance, 0, route.length) / route.step
 	var i := floori(sample)
-	return lerpf(offset[i], offset[(i + 1) % route.count], sample - i)
+	return lerpf(values[i], values[(i + 1) % route.count], sample - i)

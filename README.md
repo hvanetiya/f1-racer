@@ -1,4 +1,4 @@
-# F1 Racer · Iteration 1
+# Formula Sprint
 
 Open `project.godot` in Godot 4.3 and run the project. The landscape Android
 game starts in `launcher.tscn`. Select a circuit, 1–10 laps, difficulty and
@@ -9,7 +9,7 @@ wait for the five red lights to go out.
 
 - On Android hold the phone in landscape with the screen angled towards you.
   Turn it like a steering wheel. Hold the right half for gas, the left half
-  to brake, or release both to coast. Braking takes priority.
+  to brake, or release both to coast in manual mode. Braking takes priority.
 - On desktop use the arrow keys or WASD. Press P or Escape to pause.
 - Use the pause button for Resume, Restart race and Race setup. Android Back
   toggles pause while racing.
@@ -21,15 +21,31 @@ wait for the five red lights to go out.
 
 ## Driving aids
 
-Race setup starts with **Strong** steering assist and the racing line **On**.
-You can change them independently. The choices last until you close the game.
+Open **Driving aids & tilt** in Race setup or Pause. Tap **Done** to apply
+and save changes on this device. The defaults are Light steering, Strong
+braking, Limit speed assist and a visible racing line.
 
-- **Light** makes smaller corrections. **Strong** helps aim through a bend.
-  A firm tilt overrides either setting. **Off** gives you full steering control.
-  You still control both pedals and need to steer around traffic.
-- Follow the arrows on the road. Green means you have speed in reserve.
-  Amber means ease off the gas. Red means brake. The arrows change with
-  your speed. The HUD repeats the current lift or brake cue in words.
+- **Tilt sensitivity** controls how far you turn the phone to reach full
+  steering. Hold it at your normal driving angle and tap **Set neutral**.
+  Tap **+** for a quicker response or **−** for finer control. Full lock ranges
+  from 15° to 60° and starts at 35°. The dial shows tilt and steering input
+  before assists and speed limits. Drag it to try the curve without sensors.
+- **Steering** helps aim through bends. Light gives smaller corrections.
+  Strong gives more help. Both relax the pull toward the racing line when
+  you change lanes or run alongside a rival. Off gives you full control.
+- **Brake** slows the car for approaching corners. Light applies partial
+  braking. Strong starts earlier and can use full pressure. You can always
+  brake harder. Off leaves braking to you.
+- **Speed** controls the throttle. Off gives manual gas. Limit eases power
+  before corners while you hold gas. Auto keeps accelerating after you tap
+  gas once after lights out. Hold brake to stop. Releasing it resumes Auto.
+  Tap gas again after pausing, restarting, spinning or going onto grass or
+  gravel. Speed assist cannot brake on its own.
+- **Racing line** displays green arrows for available speed, amber to lift
+  and red to brake. Hiding the arrows keeps the other assists active.
+
+The aids don't avoid collisions or guarantee you can make a corner. Steer
+around traffic and allow extra room if you leave the racing line.
 
 At race setup the planner smooths changes in curvature over the whole lap,
 leaving two metres from the car's centre to each track edge. It compares a
@@ -62,8 +78,8 @@ pit strategy. Sounds are synthesized.
 ## Graphics and testing
 
 Low is the Android default. It uses 70% 3D resolution, shorter draw distance,
-fewer trees, simpler shadows and no MSAA. High adds 2× MSAA, more scenery,
-longer shadows and higher resolution. The frame cap is 60 FPS. Device
+fewer trees, simpler shadows and no MSAA. High adds 2× MSAA, denser trees,
+longer shadows, tyre marks and higher resolution. The frame cap is 60 FPS. Device
 performance depends on hardware and requires physical testing.
 
 Run these commands from the project root with Godot 4.3 on the PATH.
@@ -75,11 +91,15 @@ godot --headless --path . --script tests/iteration.gd
 
 The smoke test checks timing gates, automatic shifts, grip, brake priority,
 grid order and touch controls. On each circuit it compares predicted lap
-times against the centreline, then runs a solo lap with the car physics,
-Strong assist and scripted pedals. It checks for steering jumps and excursions.
+times against the centreline, then drives solo laps using both
+scripted pedals and automatic gas and braking. It checks simulated tilt,
+overtaking, steering jumps and excursions.
 It does not measure GPU performance or validate sensor calibration.
 
 ## Android build
+
+The Android display name is Formula Sprint. The internal Godot project name
+and Android package ID remain unchanged to preserve existing save locations.
 
 The **Android debug APK** workflow runs on pushes to `main` and can be
 started manually in GitHub Actions. It exports the **Android Debug** preset

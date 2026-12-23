@@ -29,23 +29,31 @@ const HALF_STEER_SPEED := 22.0   # Halve steering lock at this speed.
 const STEER_RESPONSE := 12.0      # Steering response per second.
 const CENTER_RESPONSE := 17.0     # Faster release and direction changes.
 const TOUCH_MARGIN := 8.0         # Pedal centre-line tolerance in pixels.
-const TILT_DEAD_ZONE := 2.0      # Degrees either side of level to ignore.
-const TILT_FULL_LOCK := 32.0     # Degrees of phone rotation for full steering.
+const TILT_DEAD_ZONE := 1.5      # Degrees either side of level to ignore.
+const TILT_FULL_LOCK := 35.0     # Degrees of phone rotation for full steering.
+const TILT_MIN_LOCK := 15.0      # Highest sensitivity, in degrees.
+const TILT_MAX_LOCK := 60.0      # Lowest sensitivity, in degrees.
+const TILT_CURVE := 0.34         # Blend linear travel with a finer centre.
 const TILT_CORRECTION := 4.0     # Gravity correction per second to prevent gyro drift.
 const TILT_FALLBACK := 10.0      # Response per second without gyro movement.
 const TILT_MIN_GRAVITY := 2.0    # Ignore unreliable tilt near flat, in m/s2.
 const ASSIST_LOOKAHEAD := 5.0    # Minimum metres to preview along the line.
 const ASSIST_TIME := 0.43        # Add this many seconds of travel at speed.
-const ASSIST_STRENGTH := [0.0, 0.46, 0.92] # Off, light, strong.
-const ASSIST_OVERRIDE := 0.6      # Hand full control back at this much tilt.
+const ASSIST_STRENGTH := [0.0, 0.32, 0.78] # Off, light, strong.
+const ASSIST_OVERRIDE := 0.15    # Release help quickly on opposite steering.
+const PASS_HOLD := 1.35          # Seconds to hold the chosen lane after a pass.
+const BRAKE_MARGIN := [1.0, 0.99, 0.90] # Corner speed factors, off/light/strong.
+const BRAKE_AUTHORITY := [0.0, 0.60, 1.0] # Maximum automatic brake pressure.
+const PEDAL_LOOKAHEAD := 0.13    # Seconds ahead to allow for pedal response.
+const PEDAL_BAND := 3.0          # m/s over which to ease out of the throttle.
 const WHEEL_RADIUS := 0.36        # Rolling radius in metres.
 const RAIL_CLEARANCE := 3.0      # Leave space for both wings at the barrier.
 const RAIL_RESPONSE := 6.0       # Align with the rail after an impact.
-const CAMERA_DISTANCE := 6.4      # Distance behind the chassis.
-const CAMERA_HEIGHT := 2.75       # Camera height above the road.
-const CAMERA_PITCH := -0.235      # Downward pitch in radians.
+const CAMERA_DISTANCE := 6.1      # Distance behind the chassis.
+const CAMERA_HEIGHT := 2.88       # Camera height above the road.
+const CAMERA_PITCH := -0.261      # Downward pitch in radians.
 const CAMERA_RESPONSE := 10.0     # Heading follow rate per second.
-const CAMERA_FOV := 60.0          # Vertical field of view in degrees.
+const CAMERA_FOV := 56.0          # Vertical field of view in degrees.
 
 const Formula = preload("res://formula.gd")
 var model := Formula.new()
@@ -132,8 +140,12 @@ func assisted_steering(input: float, target: Vector3, strength: float) -> float:
 	var wheel := atan((FRONT_ARM + REAR_ARM) * curvature)
 	var request := clampf(wheel / steering_lock(speed * speed), -1.0, 1.0)
 	var weight := strength * smoothstep(1.0, 9.0, speed)
-	weight *= 1.0 - smoothstep(0.08, ASSIST_OVERRIDE, absf(input))
-	return lerpf(input, request, weight)
+	# Fill in only the missing angle. More tilt in the same direction
+	# must never reduce the turn, even while the assist is working.
+	if request * input >= 0.0:
+		var missing := maxf(absf(request) - absf(input), 0.0)
+		return input + signf(request) * weight * missing
+	return input + request * weight * (1.0 - smoothstep(0.0, ASSIST_OVERRIDE, absf(input)))
 
 
 func advance(delta: float) -> void:
@@ -150,7 +162,7 @@ func advance(delta: float) -> void:
 func present(alpha: float) -> void:
 	model.position = _previous_position.lerp(position, alpha) - position
 	model.rotation.y = -lerpf(_previous_heading, heading, alpha)
-	model.animate(lerpf(_previous_angle, _angle, alpha), lerpf(_previous_spin, _spin, alpha))
+	model.animate(lerpf(_previous_angle, _angle, alpha), lerpf(_previous_spin, _spin, alpha), _brake_pedal > 0.08)
 
 
 func slide_along_rail(center: Vector2, normal: Vector2, offset: float, delta: float) -> void:

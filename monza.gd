@@ -1,12 +1,14 @@
 extends Node3D
 
 const Route = preload("res://monza_route.gd")
+const RacingLine = preload("res://racing_line.gd")
 const Geometry = preload("res://geometry.gd")
 const Scenery = preload("res://monza_scenery.gd")
 const SECTION := 48 # 144 m batches for frustum and distance culling.
 const GRASS_GRIP := 0.52
 const GRAVEL_GRIP := 0.32
 const KERB_GRIP := 0.9
+const CONTACT_EDGES := [-1.31, -0.52, 0.52, 1.31, Route.HALF_WIDTH - 0.18]
 const ASPHALT := Color("#4d5159")
 const WHITE := Color("#f8f6e9")
 const RED := Color("#dd2633")
@@ -17,11 +19,13 @@ const ARMCO := Color("#929eab")
 @export_range(0, 4) var selection := 0
 var high_quality := true
 var route: Route
+var line: RacingLine
 var distance := 0.0
 
 
 func _ready() -> void:
 	route = Route.new(selection)
+	line = RacingLine.new(route)
 	distance = route.length - 24
 	var random := RandomNumberGenerator.new()
 	random.seed = 5793
@@ -79,14 +83,24 @@ func _grip(i: int, lateral: float, side: int, limit: float) -> float:
 func _road(g, walls, i: int) -> void:
 	var j := (i + 1) % route.count
 	var edge := Route.HALF_WIDTH
-	if high_quality and route.gravel[i] != 0:
-		# Rubber laid down through the bends, built into the road mesh.
-		var middle := -route.gravel[i] * 1.7
-		_strip(g, i, -edge + 0.18, middle - 1.32, ASPHALT)
-		_strip(g, i, middle - 1.32, middle - 0.68, ASPHALT.darkened(0.095))
-		_strip(g, i, middle - 0.68, middle + 0.68, ASPHALT.darkened(0.03))
-		_strip(g, i, middle + 0.68, middle + 1.32, ASPHALT.darkened(0.095))
-		_strip(g, i, middle + 1.32, edge - 0.18, ASPHALT)
+	if high_quality:
+		# A pair of rubbered-in tyre paths, darkest under braking. The
+		# strips meet at shared vertices, without any overlapping decals.
+		var left := -edge + 0.18
+		var a := line.offset[i]
+		var b := line.offset[j]
+		var braking_load := clampf((line.speed[i] - line.speed[j]) * 0.18, 0, 0.125)
+		var wear := ASPHALT.darkened(0.045 + braking_load)
+		var start := left
+		var end := left
+		for k in 5:
+			var x: float = CONTACT_EDGES[k]
+			var u := a + x if k < 4 else x
+			var v := b + x if k < 4 else x
+			var color := wear if k == 1 or k == 3 else ASPHALT
+			g.quad(route.at(i, start), route.at(i, u), route.at(j, v), route.at(j, end), color)
+			start = u
+			end = v
 	else:
 		_strip(g, i, -edge + 0.18, edge - 0.18, ASPHALT)
 	for s in range(-1, 2, 2):

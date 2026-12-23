@@ -2,6 +2,7 @@ extends Node3D
 
 signal exit_requested
 var paused := false
+var aids_panel: Control
 
 const RaceCar = preload("res://car.gd")
 const RaceControls = preload("res://controls.gd")
@@ -25,7 +26,7 @@ func _ready() -> void:
 	if circuit is CircuitTrack:
 		_daylight(circuit.high_quality, circuit.selection)
 		add_child(race)
-		race.setup(circuit.route, car)
+		race.setup(circuit.route, car, circuit.line)
 		timing.setup(circuit.route, race)
 		timing.restart_requested.connect(_restart)
 		timing.toggle_requested.connect(_pause)
@@ -37,16 +38,20 @@ func _ready() -> void:
 
 
 func _pause() -> void:
+	if aids_panel and aids_panel.visible:
+		return
 	if circuit is CircuitTrack and not race.finished:
 		_set_paused(not paused)
 
 
 func _set_paused(value: bool) -> void:
 	paused = value
+	race.auto_armed = false
 	controls.reset()
 	timing.show_overlay(value)
 	for voice in sound.get_children():
 		voice.stream_paused = value
+	race.auto_armed = false
 
 
 func _notification(what: int) -> void:
@@ -93,14 +98,13 @@ func _physics_process(delta: float) -> void:
 		steering -= 1.0
 	if Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D):
 		steering += 1.0
+	var gas := maxf(controls.get_throttle_input(), float(Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_W)))
+	var brake := maxf(controls.get_brake_input(), float(Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S)))
+	var pedals := Vector2(gas, brake)
 	if circuit is CircuitTrack:
-		steering = race.steering(steering)
-
-	car.set_controls(
-		clampf(steering, -1.0, 1.0),
-		maxf(controls.get_throttle_input(), float(Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_W))),
-		maxf(controls.get_brake_input(), float(Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S)))
-	)
+		steering = race.steering(steering, delta)
+		pedals = race.pedals(gas, brake)
+	car.set_controls(steering, pedals.x, pedals.y)
 	car.advance(delta)
 	circuit.check_rail(car, delta)
 	if circuit is CircuitTrack:
@@ -139,7 +143,7 @@ func _daylight(high: bool, track: int) -> void:
 	camera.far = 335.0 if high else 215.0
 	var sun: DirectionalLight3D = $Sun
 	sun.rotation_degrees = Vector3([-39, -54, -45, -31, -38][track], 51, 0)
-	sun.light_energy = 1.22
+	sun.light_energy = 1.34
 	sun.light_color = Color(["fff0d9", "fff4df", "fff1de", "ffdaa7", "fff1db"][track])
 	sun.directional_shadow_max_distance = 52.0 if high else 23.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if high else DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -147,11 +151,23 @@ func _daylight(high: bool, track: int) -> void:
 	sun.shadow_bias = 0.05
 	var env: Environment = $Daylight.environment
 	env.ambient_light_color = Color("#d9e3f5")
-	env.ambient_light_energy = 0.54
-	env.fog_density = 0.0026 if high else 0.0045
+	env.ambient_light_energy = 0.46
+	env.fog_density = 0.00165 if high else 0.0035
 	env.fog_light_color = Color("#e6dbc9" if track == 3 else "#cfdfeb")
-	var sky: ProceduralSkyMaterial = env.sky.sky_material
-	sky.sky_top_color = Color("#2068a7" if track != 3 else "#597fb4")
-	sky.sky_horizon_color = Color("#cce7ff" if track != 3 else "#ffdba4")
-	sky.sky_energy_multiplier = 0.84
-	sky.sky_curve = 0.24
+	var noise := FastNoiseLite.new()
+	noise.seed = 83 + track
+	noise.frequency = 0.024
+	noise.fractal_octaves = 5
+	var cloud := NoiseTexture2D.new()
+	cloud.width = 256
+	cloud.height = 256
+	cloud.seamless = true
+	cloud.noise = noise
+	var sky := ShaderMaterial.new()
+	sky.shader = preload("res://sky.gdshader")
+	sky.set_shader_parameter("weather", cloud)
+	sky.set_shader_parameter("hills", [0.075, 0.13, 0.09, 0.055, 0.10][track])
+	if track == 3:
+		sky.set_shader_parameter("horizon", Color("#ffd5ab"))
+		sky.set_shader_parameter("zenith", Color("#32588e"))
+	env.sky.sky_material = sky

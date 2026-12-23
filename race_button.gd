@@ -40,6 +40,8 @@ func highlight(active: bool) -> void:
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		accept_event()
+		if disabled:
+			return
 		if event.pressed and not event.canceled:
 			_finger = event.index
 			modulate = Color(0.8, 0.8, 0.8)
