@@ -33,7 +33,10 @@ func build(front: float, rear: float, radius: float, livery := 0) -> void:
 	_part(_carbon, "Carbon", chassis)
 	var paint := StandardMaterial3D.new()
 	paint.albedo_color = PAINT[livery]
-	paint.roughness = 0.19
+	paint.roughness = 0.23
+	paint.clearcoat_enabled = true
+	paint.clearcoat = 0.6
+	paint.clearcoat_roughness = 0.19
 	paint.metallic = 0.32
 	_part(_paint, "Livery", chassis).material_override = paint
 	_leds.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -77,6 +80,21 @@ func _generate(front: float, rear: float, radius: float) -> void:
 	_loft(trim, [[0.20, 0.84, 1.07, 0.139], [0.44, 0.91, 1.10, 0.127],
 		[0.94, 0.81, 0.88, 0.066], [1.58, 0.59, 0.625, 0.036]], Color.WHITE)
 	_loft(g, [[0.184, 0.888, 1.039, 0.11], [0.27, 0.888, 1.039, 0.11]], BLACK)
+	# Camera pod and a slim blade running down the engine cover.
+	g.box(Vector3(0, 1.109, 0.422), Vector3(0.046, 0.109, 0.092), BLACK)
+	trim.box(Vector3(0, 1.169, 0.422), Vector3(0.233, 0.047, 0.095), Color.WHITE)
+	g.box(Vector3(0, 1.171, 0.474), Vector3(0.126, 0.035, 0.014), CARBON)
+	for side in [-1, 1]:
+		var x: float = 0.009 * side
+		var a := Vector3(x, 1.04, 0.57)
+		var b := Vector3(x, 0.888, 1.47)
+		var c := Vector3(x, 0.59, 1.56)
+		var d := Vector3(x, 0.869, 0.57)
+		if side > 0:
+			g.quad(a, b, c, d, EDGE)
+		else:
+			g.quad(d, c, b, a, EDGE)
+	trim.tube(Vector3(0, 1.04, 0.57), Vector3(0, 0.888, 1.47), 0.014, 0.011, Color.WHITE)
 	# Helmet, wraparound visor, cockpit padding and curved halo.
 	_loft(g, [[-0.54, 0.53, 0.63, 0.12], [-0.33, 0.52, 0.64, 0.26],
 		[0.12, 0.50, 0.67, 0.25]], BLACK)
@@ -120,7 +138,15 @@ func _generate(front: float, rear: float, radius: float) -> void:
 		# Rear wing pylons, upper light strips, wing fences and diffuser vanes.
 		g.tube(Vector3(0.14*x, 0.27, 1.76), Vector3(0.14*x, 0.83, 2.13), 0.042, 0.028, BLACK)
 		g.box(Vector3(x * 0.73, 0.797, 2.069), Vector3(0.043, 0.452, 0.51), SATIN, Basis(Vector3.RIGHT, -0.12))
-		lights.box(Vector3(x * 0.73, 0.765, 2.339), Vector3(0.027, 0.235, 0.018), Color.WHITE)
+		for led in 6:
+			lights.box(Vector3(x * 0.73, 0.667 + led * 0.039, 2.339), Vector3(0.027, 0.032, 0.018), Color.WHITE)
+		# Carbon endplate slots, half-shafts and lower rear suspension.
+		for slot in 3:
+			g.box(Vector3(x * 0.733, 0.92 + slot * 0.033, 2.335), Vector3(0.042, 0.014, 0.028), BLACK)
+		g.tube(Vector3(x * 0.108, 0.348, rear), Vector3(x * 0.649, 0.34, rear), 0.038, 0.031, STEEL)
+		g.tube(Vector3(x * 0.142, 0.324, 2.07), Vector3(x * 0.629, 0.305, rear), 0.039, 0.018, BLACK)
+		g.box(Vector3(x * 0.545, 0.204, 2.019), Vector3(0.088, 0.019, 0.46), SATIN, Basis(Vector3.RIGHT, -0.22))
+		trim.box(Vector3(x * 0.492, 0.212, 2.182), Vector3(0.245, 0.014, 0.021), Color.WHITE)
 		trim.box(Vector3(x * 0.73, 1.036, 2.045), Vector3(0.056, 0.033, 0.51), Color.WHITE, Basis(Vector3.RIGHT, -0.12))
 		g.box(Vector3(x * 1.042, 0.176, -2.563), Vector3(0.032, 0.22, 0.587), CARBON)
 		trim.box(Vector3(x * 1.042, 0.287, -2.56), Vector3(0.04, 0.027, 0.58), Color.WHITE)
@@ -132,17 +158,20 @@ func _generate(front: float, rear: float, radius: float) -> void:
 	for blade in 4:
 		_wing(g, trim, 1.042, -2.755 + 0.135 * blade, 0.105 + 0.038 * blade, 0.204, 0.028)
 	g.box(Vector3(0, 0.94, 2.13), Vector3(0.076, 0.073, 0.24), EDGE)
-	g.box(Vector3(0, 0.173, 1.88), Vector3(1.28, 0.052, 0.76), SATIN, Basis(Vector3.RIGHT, -0.16))
+	g.box(Vector3(0, 0.173, 1.88), Vector3(1.28, 0.052, 0.76), BLACK, Basis(Vector3.RIGHT, -0.16))
 	g.tube(Vector3(0, 0.46, 1.65), Vector3(0, 0.48, 2.16), 0.101, 0.084, STEEL, 16)
 	g.tube(Vector3(0, 0.48, 2.16), Vector3(0, 0.48, 2.17), 0.071, 0.071, BLACK, 16)
+	g.tube(Vector3(0, 0.48, 2.17), Vector3(0, 0.48, 2.198), 0.083, 0.082, Color("#ab794b"), 24)
+	g.tube(Vector3(0, 0.48, 2.198), Vector3(0, 0.48, 2.202), 0.071, 0.071, Color("#030407"), 24)
 	g.box(Vector3(0, 0.302, 2.19), Vector3(0.168, 0.201, 0.085), BLACK)
 	for i in 4:
 		lights.box(Vector3(0, 0.239 + i*0.042, 2.237), Vector3(0.122, 0.029, 0.012), Color.WHITE)
 	var finish := StandardMaterial3D.new()
 	finish.albedo_texture = _weave()
 	finish.uv1_scale = Vector3(13, 13, 1)
-	finish.metallic = 0.55
-	finish.roughness = 0.21
+	finish.metallic = 0.38
+	finish.metallic_specular = 0.34
+	finish.roughness = 0.29
 	_carbon = g.mesh(finish)
 	_paint = trim.mesh()
 	_lights = lights.mesh()
@@ -175,10 +204,18 @@ func _loft(g: Geometry, rows: Array, color: Color, x := 0.0) -> void:
 		var centre := Vector3(x, mid, row[0])
 		var ring := PackedVector3Array()
 		var ns := PackedVector3Array()
+		# Include the longitudinal taper in the normal so highlights follow
+		# the bodywork over the shoulders and down to the exhaust.
+		var prev: Array = rows[maxi(0, j - 1)]
+		var following: Array = rows[mini(rows.size() - 1, j + 1)]
+		var dz: float = following[0] - prev[0]
 		for i in SIDES:
 			var cs := Vector2.from_angle(TAU * i / SIDES)
 			ring.append(centre + Vector3(cs.x * row[3], cs.y * h, 0))
-			ns.append(Vector3(cs.x / row[3], cs.y / h, 0).normalized())
+			var dx: float = cs.x * (following[3] - prev[3])
+			var dy: float = lerpf(following[1] - prev[1], following[2] - prev[2], cs.y * 0.5 + 0.5)
+			var slope: float = (dx * cs.x / row[3] + dy * cs.y / h) / dz
+			ns.append(Vector3(cs.x / row[3], cs.y / h, -slope).normalized())
 		for i in SIDES:
 			if j == 0:
 				g.triangle(centre, ring[i], ring[i-1], color)

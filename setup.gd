@@ -15,19 +15,14 @@ var difficulty := 1
 var summary := ""
 var speed_label := ""
 var aids_button: Button
-var high_quality := not OS.has_feature("android") or _fast_gpu(RenderingServer.get_video_adapter_name())
-var _quality: Array[Button] = []
+var graphics := preload("res://graphics.gd").new()
+var panel := preload("res://graphics_panel.gd").new()
+var graphics_button: Button
 var loading := false
 var _launch: Button
 var _tracks: Array[Button] = []
 var _levels: Array[Button] = []
 var _maps: Array[PackedVector2Array] = []
-
-
-# Qualcomm drivers report both "Adreno 750" and "Adreno (TM) 750".
-static func _fast_gpu(adapter: String) -> bool:
-	var name := adapter.to_lower()
-	return "adreno" in name and "750" in name
 
 
 func _ready() -> void:
@@ -49,14 +44,17 @@ func _ready() -> void:
 	_button("+", Rect2(1122, 291, 70, 56), _adjust.bind(1), 28)
 	for i in 3:
 		_levels.append(_button(["Easy", "Normal", "Hard"][i], Rect2(782 + i * 139, 402, 132, 54), _level.bind(i)))
-	for i in 2:
-		_quality.append(_button(["Low", "High"][i], Rect2(782 + i * 208, 499, 202, 51), _preset.bind(i)))
+	graphics.load_settings()
+	graphics_button = _button("", Rect2(782, 499, 410, 51), panel.show)
+	panel.settings = graphics
+	panel.applied.connect(_summary)
+	_summary()
 	aids_button = _button("Driving aids & tilt    ›", Rect2(80, 525, 265, 63), aids_requested.emit, 19)
-	_preset(int(high_quality))
 	_launch = _button("START RACE    ›", Rect2(782, 573, 410, 68), _start, 22)
 	_launch.highlight(true)
 	_select(selected)
 	_level(difficulty)
+	add_child(panel)
 
 
 func _button(title: String, rect: Rect2, action: Callable, font_size := 18) -> Button:
@@ -84,10 +82,10 @@ func _level(index: int) -> void:
 		_levels[i].highlight(i == index)
 
 
-func _preset(index: int) -> void:
-	high_quality = index == 1
-	_quality[0].highlight(not high_quality)
-	_quality[1].highlight(high_quality)
+func _summary() -> void:
+	var c := graphics.choices
+	graphics_button.text = "%s     /     %s     /     %d FPS      ›" % [
+		graphics.QUALITY[c[0]], graphics.CLARITY[c[1]] + " clarity", graphics.limit()]
 
 
 func _start() -> void:
@@ -138,7 +136,7 @@ func _draw() -> void:
 	_text(782, 280, "LAPS", 14, MUTED)
 	_text(915, 326, "%02d    /    %.1f km" % [laps, Data.LENGTHS[selected] * laps / 1000], 19)
 	_text(782, 388, "DIFFICULTY", 14, MUTED)
-	_text(782, 486, "GRAPHICS", 14, MUTED)
+	_text(782, 486, "GRAPHICS & FRAME RATE", 14, MUTED)
 
 func reset_loading() -> void:
 	loading = false

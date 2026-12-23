@@ -7,6 +7,7 @@ var _pitch := 0.0
 var _turn := 0.0
 var _braking := 0.0
 var _edges: Array[ColorRect] = []
+var allow_blur := true
 var _blur: ShaderMaterial
 
 
@@ -66,7 +67,7 @@ func follow(camera: Camera3D, car: RaceCar, route: Route, distance: float, dt: f
 	var pitch := framing - atan2(height, reach - 2.3)
 	camera.rotation = Vector3(pitch + _pitch, boom - 0.061 * _turn, _turn * 0.022)
 	if _blur:
-		var strength := smoothstep(0.32, 1.0, _speed)
+		var strength := smoothstep(0.32, 1.0, _speed) if allow_blur else 0.0
 		for edge in _edges:
 			edge.visible = strength > 0.01
 		if strength > 0.01:

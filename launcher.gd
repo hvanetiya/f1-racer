@@ -33,12 +33,18 @@ func _apply() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready() and aids.visible:
-		aids.close.call_deferred()
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
+		if aids.visible:
+			aids.close.call_deferred()
+		elif setup.panel.visible:
+			setup.panel.close.call_deferred()
 
 
 func _input(event: InputEvent) -> void:
-	if aids.visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+	if setup.panel.visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		setup.panel.close()
+	elif aids.visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		aids.close()
 
@@ -53,13 +59,15 @@ func _start() -> void:
 	game.get_node("HUD/Timing").aids_requested.connect(aids.open)
 	_apply()
 	game.race.laps = setup.laps
-	game.get_node("Circuit").high_quality = setup.high_quality
+	game.graphics = setup.graphics
+	game.get_node("Circuit").high_quality = setup.graphics.preset() >= 2
 	game.exit_requested.connect(_return_to_menu)
 	$Menu.hide()
 	add_child(game)
 
 
 func _return_to_menu() -> void:
+	game.release_graphics()
 	game.queue_free()
 	game = null
 	$Menu.show()

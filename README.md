@@ -91,14 +91,33 @@ The chase camera lowers and widens at speed, looks through corners and
 rises under braking. Both player and rivals lean under load. Rival cars
 steer into lane changes and their wheels turn with distance travelled.
 
-High is the default on desktop and on Android when the driver reports
-Adreno 750. You can choose either graphics setting on any device. High
-adds 2× MSAA, more detailed shadows, textured foliage, tyre marks and
-subtle motion blur on the outer quarters of the screen at speed. The HUD
-and centre stay sharp. High caps the 3D image at about 2.55 million pixels.
-Low uses up to 70% resolution, a shorter draw distance, fewer trees,
-simpler shadows and no MSAA or edge blur. Both target 60 FPS. Sustained
-performance needs a physical phone test.
+Open **Graphics & frame rate** in Race setup. Tap **Done** to save.
+Start with Auto detail, Auto clarity, 60 FPS and Auto-adjust on.
+
+- **Scene detail** sets the top quality. Auto starts from a GPU estimate
+  on Android (High for Adreno 750, Low for unknown GPUs). Low builds a
+  simpler track and trees. Medium adds textured vegetation, surface wear
+  and more scenery. High adds longer shadows, edge blur and 2× MSAA.
+  Ultra increases the view to 610 m, extends shadows and uses 4× MSAA.
+- **3D clarity** controls the resolution per axis. Choose 65%, 80%, 100%
+  or Auto. The automatic pixel budgets rise from 0.95 to 3.9 million
+  pixels depending on detail, with a minimum scale of 50%. The HUD stays
+  at display resolution.
+- **Frame rate** sets a race cap of 30, 60, 90 or 120 FPS. A lower
+  reported screen refresh rate limits the target. The game does not
+  force the phone to change display modes. Physics stays at 60 Hz.
+- **Auto-adjust** reduces resolution and detail in steps after two
+  consecutive slow windows. It tries a higher step after at least 14
+  steady seconds. It never goes above the chosen settings. Static meshes
+  stay loaded during the race. Select Low before starting to reduce those
+  as well. Switch Auto-adjust off to hold settings fixed.
+- **FPS display** shows measured race FPS, active detail and resolution
+  scale. Allow a few seconds after lights out for the first measurement.
+
+The device panel reads the GPU and display rate locally. Android's
+`ro.soc.model` can be a chip code or unavailable, in which case the
+panel shows the logical core count. Device information is not uploaded.
+Actual sustained FPS depends on the phone, display mode and temperature.
 
 Run these commands from the project root with Godot 4.3 on the PATH.
 
@@ -107,7 +126,8 @@ godot --headless --editor --path . --quit
 godot --headless --path . --script tests/iteration.gd
 ```
 
-The smoke test checks timing gates, automatic shifts, grip, brake priority,
+The smoke test checks graphics controls, simulated FPS drops and recovery,
+timing gates, automatic shifts, grip, brake priority,
 grid order, countdown cues, early starts, car width, Spa elevation and touch controls. On each circuit it compares predicted lap
 times against the centreline, then drives solo laps using both
 scripted pedals and automatic gas and braking. It checks simulated tilt,

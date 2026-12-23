@@ -16,13 +16,26 @@ const CircuitTrack = preload("res://monza.gd")
 
 var sound := preload("res://race_audio.gd").new()
 var race := preload("res://race.gd").new()
+const Graphics = preload("res://graphics.gd")
+var graphics: Graphics
+var _last_frame := 0
+var _previous_cap := 60
+var _applied_detail := 0
 var chase := preload("res://chase_camera.gd").new()
 
 
 func _ready() -> void:
 	add_child(sound)
 	if circuit is CircuitTrack:
-		_daylight(circuit.high_quality, circuit.selection)
+		if not graphics:
+			graphics = Graphics.new()
+		_previous_cap = Engine.max_fps
+		var viewport := get_viewport()
+		graphics.begin(viewport.get_visible_rect().size * viewport.get_screen_transform().get_scale())
+		Engine.max_fps = graphics.target
+		timing.graphics = graphics
+		_daylight(circuit.selection)
+		_apply_graphics()
 		if circuit.high_quality:
 			chase.install_edges($HUD)
 		add_child(race)
@@ -47,11 +60,15 @@ func _pause() -> void:
 
 func _set_paused(value: bool) -> void:
 	paused = value
+	_last_frame = 0
+	graphics.reset_sample()
 	race.auto_armed = false
 	controls.reset()
 	timing.show_overlay(value)
 	for voice in sound.get_children():
 		voice.stream_paused = value
+	_last_frame = 0
+	graphics.reset_sample()
 
 
 func _notification(what: int) -> void:
@@ -131,6 +148,15 @@ func _process(delta: float) -> void:
 	if circuit is CircuitTrack:
 		if race.finished:
 			alpha = 1.0
+		if delta > 0 and race.countdown == 0 and not race.finished:
+			var now := Time.get_ticks_usec()
+			if _last_frame > 0:
+				var reading := graphics.measured
+				if graphics.sample((now - _last_frame) / 1000000.0):
+					_apply_graphics()
+				if graphics.choices[4] and graphics.measured != reading:
+					timing.queue_redraw()
+			_last_frame = now
 		race.present(alpha)
 	car.present(alpha)
 	if circuit is CircuitTrack:
@@ -139,35 +165,52 @@ func _process(delta: float) -> void:
 		chase.follow(camera, car, null, 0, delta)
 
 
-func _daylight(high: bool, track: int) -> void:
+func release_graphics() -> void:
+	Engine.max_fps = _previous_cap
+	get_viewport().scaling_3d_scale = 1.0
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+
+
+func _apply_graphics() -> void:
+	var level := graphics.detail
 	var viewport := get_viewport()
-	# Cap 3D pixel count on QHD phones. HUD and steering stay native.
-	var pixels := viewport.get_visible_rect().size * viewport.get_screen_transform().get_scale()
-	var scale := sqrt(2550000.0 / maxf(1.0, pixels.x * pixels.y))
-	viewport.scaling_3d_scale = minf(scale, 1.0) if high else minf(0.70, scale * 0.72)
-	viewport.msaa_3d = Viewport.MSAA_2X if high else Viewport.MSAA_DISABLED
-	camera.far = 480.0 if high else 215.0
+	viewport.scaling_3d_scale = graphics.scale
+	if _applied_detail == level:
+		return
+	_applied_detail = level
+	viewport.msaa_3d = Viewport.MSAA_4X if level == 4 else (Viewport.MSAA_2X if level == 3 else Viewport.MSAA_DISABLED)
+	camera.far = [0, 215, 320, 480, 610][level]
+	chase.allow_blur = level >= 3
+	var env: Environment = $Daylight.environment
+	env.fog_density = [0, 0.0035, 0.0021, 0.00128, 0.00102][level]
+	var sun: DirectionalLight3D = $Sun
+	RenderingServer.directional_shadow_atlas_set_size(2048 if level >= 3 else 1024, true)
+	sun.directional_shadow_max_distance = [0, 23, 36, 62, 84][level]
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if level >= 3 else DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.shadow_blur = 1.25 if level >= 3 else 0.7
+	circuit.set_detail(level)
+
+
+func _daylight(track: int) -> void:
 	var sun: DirectionalLight3D = $Sun
 	sun.rotation_degrees = Vector3([-39, -54, -45, -31, -38, -29, -24][track], 51, 0)
 	sun.light_energy = 1.34
 	sun.light_color = Color(["fff0d9", "fff4df", "fff1de", "ffdaa7", "fff1db", "ffe6bc", "ffe3be"][track])
-	RenderingServer.directional_shadow_atlas_set_size(2048 if high else 1024, true)
-	sun.directional_shadow_max_distance = 62.0 if high else 23.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if high else DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.shadow_blur = 1.3 if high else 0.7
 	sun.shadow_bias = 0.05
 	var env: Environment = $Daylight.environment
 	env.ambient_light_color = Color("#d9e3f5")
-	env.ambient_light_energy = 0.46
-	env.fog_density = 0.00128 if high else 0.0035
+	env.ambient_light_energy = 0.37
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.22
+	env.tonemap_white = 5.0
 	env.fog_light_color = Color("#e6dbc9" if track == 3 else "#cfdfeb")
 	var noise := FastNoiseLite.new()
 	noise.seed = 83 + track
-	noise.frequency = 0.024
+	noise.frequency = 0.017
 	noise.fractal_octaves = 5
 	var cloud := NoiseTexture2D.new()
-	cloud.width = 256
-	cloud.height = 256
+	cloud.width = 512
+	cloud.height = 512
 	cloud.seamless = true
 	cloud.noise = noise
 	var sky := ShaderMaterial.new()
@@ -175,10 +218,10 @@ func _daylight(high: bool, track: int) -> void:
 	sky.set_shader_parameter("weather", cloud)
 	sky.set_shader_parameter("hills", [0.075, 0.13, 0.09, 0.055, 0.10, 0.245, 0.18][track])
 	if track == 6:
-		sky.set_shader_parameter("horizon", Color("#ffdeb9"))
-		sky.set_shader_parameter("zenith", Color("#285988"))
+		sky.set_shader_parameter("horizon", Color("#d8e3e9"))
+		sky.set_shader_parameter("zenith", Color("#1c5990"))
 		sun.rotation_degrees.y = 153
-		env.fog_light_color = Color("#e4d9c7")
+		env.fog_light_color = Color("#cddcea")
 	elif track == 3:
 		sky.set_shader_parameter("horizon", Color("#ffd5ab"))
 		sky.set_shader_parameter("zenith", Color("#32588e"))

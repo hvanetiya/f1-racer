@@ -53,6 +53,7 @@ func build(parent: Node3D, route: Route, material: Material) -> void:
 	for row in range(0, rows - 1, 16):
 		for column in range(0, width - 1, 16):
 			var g := Geometry.new()
+			g.surface.set_uv2(Vector2.UP)
 			for z in range(row, mini(row + 16, rows - 1)):
 				for x in range(column, mini(column + 16, width - 1)):
 					var k := z * width + x

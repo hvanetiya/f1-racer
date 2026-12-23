@@ -14,10 +14,12 @@ void sky() {
 	if (LIGHT0_ENABLED) {
 		sun = max(0.0, dot(dir, LIGHT0_DIRECTION));
 	}
-	vec2 uv = dir.xz / (0.22 + elevation) * vec2(0.31, 0.52);
-	float density = texture(weather, uv).r;
-	float cloud = smoothstep(0.54, 0.80, density) * smoothstep(0.01, 0.18, elevation);
-	air = mix(air, vec3(0.83, 0.88, 0.95) + density * 0.2, cloud * 0.88);
+	vec2 uv = dir.xz / (0.15 + elevation) * vec2(0.16, 0.27);
+	float density = texture(weather, uv).r * 0.80 + texture(weather, uv * 3.8).r * 0.20;
+	float cloud = smoothstep(0.44, 0.73, density) * smoothstep(0.0, 0.22, elevation);
+	float thickness = texture(weather, uv + vec2(0.006, 0.014)).r;
+	vec3 silver = mix(vec3(0.39, 0.49, 0.65), vec3(1.22, 1.18, 1.11), smoothstep(-0.10, 0.16, density - thickness));
+	air = mix(air, silver, cloud * 0.94);
 	air += vec3(1.0, 0.86, 0.69) * (0.47 * pow(sun, 18.0) + 2.1 * pow(sun, 540.0));
 	// Sample around the horizon only. Broad rolling ridges, then a finer
 	// band of distant forest with atmosphere between the two silhouettes.

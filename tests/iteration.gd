@@ -28,16 +28,27 @@ func _tap(point: Vector2) -> void:
 
 func _run() -> void:
 	_test_tilt()
+	_test_graphics()
+	var previous_cap := Engine.max_fps
 	var app := Launcher.instantiate()
 	app.aids.save_path = ""
+	app.get_node("Menu/Setup").graphics.save_path = ""
 	root.add_child(app)
 	await process_frame
-	_check(app.setup._fast_gpu("Adreno (TM) 750"), "Adreno 750 defaults to High")
-	_check(not app.setup._fast_gpu("Adreno 610"), "Keep low default on older GPUs")
+	_check(app.setup.graphics.recommend("Adreno (TM) 750") == 3, "Adreno 750 defaults to High")
+	_check(app.setup.graphics.recommend("Adreno 610") == 1, "Keep low default on older GPUs")
+	_tap(app.setup.graphics_button.get_global_rect().get_center())
+	var panel = app.setup.panel
+	_check(panel.visible, "Graphics menu")
+	for row in 5:
+		_tap(panel.buttons[row][1].get_global_rect().get_center())
+	_tap(Vector2(1140, 62))
+	_check(not panel.visible and panel.settings.choices == [1, 1, 1, 1, 1], "Graphics touch controls")
+	panel._select(1, 0)
 	app.setup.laps = 1
 	for selection in app.setup.Data.NAMES.size():
 		app.setup._select(selection)
-		app.setup._preset(selection % 2)
+		app.setup.panel._select(0, [1, 2, 3, 4, 1, 3, 4][selection])
 		var assist: int = [2, 0, 1, 0, 2, 2, 2][selection]
 		var visible: bool = selection in [0, 1, 4, 5, 6]
 		_tap(app.setup.aids_button.get_global_rect().get_center())
@@ -46,9 +57,14 @@ func _run() -> void:
 		_tap(app.aids.buttons[3][int(visible)].get_global_rect().get_center())
 		_tap(Vector2(1140, 62))
 		_check(not app.aids.visible, "Close driving aids")
+		app.setup.panel._select(2, selection % 2)
 		app._start()
 		var game = app.game
 		game.set_physics_process(false)
+		_check(Engine.max_fps == game.graphics.limit(), "Frame cap")
+		_check(Engine.physics_ticks_per_second == 60, "Frame cap affected physics")
+		_check(game.chase.allow_blur == (game.graphics.detail >= 3), "Edge blur preset")
+		_check(game.circuit.high_quality == (game.graphics.detail >= 2), "Track quality")
 		var circuit = game.circuit
 		var route = circuit.route
 		var car: Car = game.car
@@ -116,11 +132,49 @@ func _run() -> void:
 				_check(is_equal_approx(car.surface_grip, sample[2]), "Surface grip")
 		print(route.title, "  ", snapped(length, 0.01), " m")
 		app._return_to_menu()
+		_check(Engine.max_fps == previous_cap, "Frame cap restored")
 		await process_frame
 	for i in 25:
 		await process_frame
 	print("Iteration smoke test ", "FAILED" if failed else "passed")
 	quit(1 if failed else 0)
+
+
+func _test_graphics() -> void:
+	var prefs := preload("res://graphics.gd").new()
+	_check(prefs.recommend("Unknown") == 1, "Unrecognized device default")
+	_check(prefs.recommend("Immortalis-G720") == 3, "Immortalis profile")
+	prefs.refresh = 60
+	prefs.choices.assign([4, 3, 3, 1, 1])
+	var screen := Vector2(2560, 1440)
+	prefs.begin(screen)
+	_check(prefs.target == 60 and prefs.scale == 1 and prefs.detail == 4, "Refresh limit")
+	# One bad second must not trigger scaling. Long pauses reset sampling.
+	prefs.reset_sample(0)
+	for frame in 30:
+		prefs.sample(0.04)
+	prefs.sample(3.0)
+	_check(prefs.scale == 1, "Transient drop")
+	for frame in 110:
+		prefs.sample(0.04)
+	_check(prefs.scale < 1 and prefs.detail == 4, "Lower clarity first")
+	for frame in 1100:
+		prefs.sample(DT)
+	_check(prefs.scale == 1 and prefs.detail == 4, "Stable recovery")
+	for frame in 900:
+		prefs.sample(0.04)
+	_check(prefs.detail == 1 and prefs.scale == 0.5, "Adaptive floor")
+	_check(prefs.choices == [4, 3, 3, 1, 1], "Adaptive scaling changed preferences")
+	prefs.refresh = 120
+	prefs.choices.assign([3, 2, 2, 0, 1])
+	prefs.begin(screen)
+	for frame in 580:
+		prefs.sample(0.05)
+	_check(prefs.target == 90 and prefs.detail == 3 and prefs.scale == 0.8, "Manual graphics lock")
+	prefs.choices.assign([1, 0, 0, 1, 0])
+	prefs.begin(screen)
+	_check(prefs.target == 30 and prefs.scale < 0.6, "Low pixel budget")
+	print("Graphics adaptation passed" if not failed else "Graphics adaptation failed")
 
 
 func _test_grid(game) -> void:

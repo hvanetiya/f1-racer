@@ -27,6 +27,8 @@ var last_lap := 0.0
 var _previous := 0.0
 var _checkpoint := 0
 var route: Route
+const Graphics = preload("res://graphics.gd")
+var graphics: Graphics
 var _map := preload("res://approach_map.gd").new()
 var _background := _panel(PANEL)
 
@@ -132,6 +134,9 @@ func _text(pos: Vector2, value: String, font_size: int, color: Color) -> void:
 func _draw() -> void:
 	if not route:
 		return
+	if graphics and graphics.choices[4]:
+		var reading := "%d FPS" % graphics.measured if graphics.measured else "%d FPS target" % graphics.target
+		_text(Vector2(987, 107), "%s   /   %s   /   %d%%" % [reading, graphics.QUALITY[graphics.detail], roundi(100 * graphics.scale)], 16, Color.WHITE)
 	var mid := size.x * 0.5
 	if race.countdown > 0:
 		draw_style_box(_background, Rect2(mid - 145, 32, 290, 62))

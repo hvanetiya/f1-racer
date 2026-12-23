@@ -229,7 +229,8 @@ func _grandstand(parent: Node3D, start: Vector3, axes: Basis, side: int) -> void
 	rng.seed = hash(start)
 	if terrain:
 		g.box(start + axes * Vector3(side * 4, -2.4, 0), Vector3(9, 5.4, 62), Color("#46514a"), axes)
-	var shirts := [RED, RED, WHITE, DARK, Color("#ffc031"), Color("#3866af")]
+	var shirts := [RED, Color("#e77b29"), WHITE, DARK, Color("#ffc031"), Color("#3866af")]
+	var faces := [Color("#d5a077"), Color("#986343"), Color("#714733"), Color("#e9bb92")]
 	for row in 10:
 		var h := 1.25 + row * 0.61
 		var p := start + axes.x * (row * 0.85 * side)
@@ -240,10 +241,24 @@ func _grandstand(parent: Node3D, start: Vector3, axes: Basis, side: int) -> void
 			if seat % 10 == 0 or rng.randf() < 0.22:
 				continue
 			var base := p + axes.z * seat + Vector3.UP * (h + 0.15)
-			var across := axes.z * side * 0.32
+			var across := axes.z * side * 0.26
 			var up := Vector3.UP * rng.randf_range(0.55, 0.84)
-			g.quad(base - across, base + across, base + up + across * 0.8,
-					base + up - across * 0.8, shirts[rng.randi_range(0, shirts.size() - 1)])
+			var shirt: Color = shirts[rng.randi_range(0, shirts.size() - 1)]
+			var shade := rng.randf_range(0.08, 0.41) if high_quality else 0.0
+			g.quad(base - across * 0.78, base + across * 0.78, base + up + across,
+					base + up - across, shirt.darkened(shade))
+			if high_quality:
+				var neck := base + up
+				var head := neck + Vector3.UP * 0.235
+				var half := across * 0.43
+				g.quad(neck-half, neck+half, head+half*0.86, head-half*0.86, faces[rng.randi_range(0, 3)])
+				if seat % 3 == 0:
+					g.quad(head-half, head+half, head+half+Vector3.UP*0.08, head-half+Vector3.UP*0.08, shirt)
+	if high_quality:
+		for height in [0.97, 1.53]:
+			g.box(start - axes.x * side * 0.58 + Vector3.UP * height, Vector3(0.07, 0.06, 62), SILVER, axes)
+		for i in range(-30, 31, 3):
+			g.box(start + axes.z * i - axes.x * side * 0.58 + Vector3.UP * 0.78, Vector3(0.09, 1.56, 0.09), SILVER, axes)
 	for i in range(-3, 4):
 		var p := start + axes.z * (i * 10)
 		g.box(p + axes.x * (8.4 * side) + Vector3.UP * 5.2, Vector3(0.27, 10.4, 0.27), SILVER, axes)
@@ -267,6 +282,13 @@ func _pits(parent: Node3D, route: Route) -> void:
 		g.box(Vector3(22.9, 6.7, z), Vector3(0.32, 2.3, 7.7), Color("#41607a"))
 		g.box(Vector3(22.75, 4.55, z), Vector3(0.6, 0.52, 7.98), Color(Route.Data.FLAGS[route.id][i % 3]))
 		if high_quality:
+			# Recessed garage doors, ventilation strips and a band of reflected sky.
+			for slot in 6:
+				g.box(Vector3(22.816, 0.48 + slot * 0.62, z), Vector3(0.03, 0.045, 7.2), Color("#607083"))
+			g.box(Vector3(22.785, 3.76, z), Vector3(0.12, 0.38, 6.7), DARK)
+			g.box(Vector3(22.718, 3.86, z), Vector3(0.02, 0.09, 6.52), Color("#6d849c"))
+			g.box(Vector3(22.72, 7.38, z), Vector3(0.09, 0.7, 7.7), Color("#7d9cb7"))
+			g.box(Vector3(22.69, 6.05, z), Vector3(0.11, 0.55, 7.7), Color("#24374a"))
 			for beam in 4:
 				g.box(Vector3(22.68, 6.71, z + 2 * beam - 3.0), Vector3(0.12, 2.3, 0.09), SILVER)
 			g.box(Vector3(22.69, 2.1, z + 3.7), Vector3(0.28, 4.2, 0.4), DARK)
@@ -338,6 +360,11 @@ func _local_landmarks(parent: Node3D, route: Route) -> void:
 				g.box(p, Vector3(12, 12, 12.4), DARK, axes)
 				g.box(p + axes * Vector3(-6.15, 2, 0), Vector3(0.4, 3.9, 11.4), SILVER, axes)
 				g.box(p + axes * Vector3(-6, 5, 0), Vector3(0.4, 1.8, 11.5), Color("#47758d"), axes)
+				if high_quality:
+					for j in [-4, 0, 4]:
+						g.box(p + axes * Vector3(-6.42, 2.5, j), Vector3(0.2, 5, 0.25), DARK, axes)
+						g.box(p + axes * Vector3(-6.42, 2.92, j + 1.6), Vector3(0.2, 0.55, 2.8), Color("#40556b"), axes)
+					g.box(p + axes * Vector3(-6.26, 5.5, 0), Vector3(0.08, 0.38, 11.5), Color("#a9becb"), axes)
 				g.box(p + axes * Vector3(-1, 6.3, 0), Vector3(15, 0.44, 12.5), WHITE, axes)
 				g.box(p + axes * Vector3(-8.4, 6.3, 0), Vector3(0.24, 0.6, 12.45), RED, axes)
 			# A timber chalet with a pitched roof beyond the left verge.

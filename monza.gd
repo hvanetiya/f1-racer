@@ -19,6 +19,8 @@ const ARMCO := Color("#929eab")
 
 @export_range(0, 6) var selection := 0
 var high_quality := true
+var surface_material: ShaderMaterial
+static var _surface_texture: ImageTexture
 var terrain: Hillside
 var route: Route
 var line: RacingLine
@@ -31,7 +33,7 @@ func _ready() -> void:
 	distance = route.length - 24
 	var random := RandomNumberGenerator.new()
 	random.seed = 5793
-	var material := _grain(random)
+	var material: Material = _surface() if high_quality else _grain(random)
 	var scenery := Scenery.new()
 	if selection in [Route.SPIELBERG, Route.SPA]:
 		terrain = Hillside.new()
@@ -39,6 +41,7 @@ func _ready() -> void:
 		scenery.terrain = terrain
 	else:
 		var grass := Geometry.new()
+		grass.surface.set_uv2(Vector2.UP)
 		var palette := ["#598631", "#758b38", "#4a8641", "#8c903f", "#448248"]
 		grass.quad(Vector3(-3400, -0.04, 3400), Vector3(3400, -0.04, 3400),
 			Vector3(3400, -0.04, -3400), Vector3(-3400, -0.04, -3400), Color(palette[route.id]))
@@ -48,6 +51,7 @@ func _ready() -> void:
 	for first in range(0, route.count, SECTION):
 		var last := mini(first + SECTION, route.count)
 		var ground := Geometry.new()
+		ground.surface.set_uv2(Vector2.UP)
 		var walls := Geometry.new()
 		for i in range(first, last):
 			_road(ground, walls, i)
@@ -55,6 +59,15 @@ func _ready() -> void:
 		walls.bake(self, "Barriers")
 		scenery.woodland(self, route, first, last, random)
 	scenery.landmarks(self, route)
+
+
+func set_detail(level: int) -> void:
+	if surface_material:
+		surface_material.set_shader_parameter("full_detail", level >= 3)
+	for child in get_children():
+		if child is MultiMeshInstance3D:
+			child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level >= 3 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			child.visibility_range_end = 155 if level == 1 else 0
 
 
 # The same segment indices and edge widths drive the meshes and the physics.
@@ -110,9 +123,20 @@ func _road(g, walls, i: int) -> void:
 			var u := a + x if k < 4 else x
 			var v := b + x if k < 4 else x
 			var color := wear if k == 1 or k == 3 else ASPHALT
-			g.quad(route.at(i, start), route.at(i, u), route.at(j, v), route.at(j, end), color)
+			var points := [route.at(i, start), route.at(i, u), route.at(j, v), route.at(j, end)]
+			var normal: Vector3 = (points[1] - points[0]).cross(points[3] - points[0]).normalized()
+			var t := fmod(i * route.step, 1.0 / 0.024)
+			var coords := [Vector2(start-a, t), Vector2(u-a, t), Vector2(v-b, t+route.step), Vector2(end-b, t+route.step)]
+			g.surface.set_color(color)
+			g.surface.set_normal(normal)
+			for index in [0, 2, 1, 0, 3, 2]:
+				var p: Vector3 = points[index]
+				g.surface.set_uv(Vector2(p.x, p.z) * 0.2)
+				g.surface.set_uv2(coords[index])
+				g.surface.add_vertex(p)
 			start = u
 			end = v
+		g.surface.set_uv2(Vector2.UP)
 	else:
 		_strip(g, i, -edge + 0.18, edge - 0.18, ASPHALT)
 	for s in range(-1, 2, 2):
@@ -194,20 +218,36 @@ func _wall(g, a: Vector3, b: Vector3, i: int) -> void:
 	g.quad(a + up, a + up * 1.12, b + up * 1.12, b + up, Color("#34414a"))
 
 
+func _surface() -> ShaderMaterial:
+	if not _surface_texture:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 2017
+		var noise := FastNoiseLite.new()
+		noise.seed = 418
+		noise.frequency = 0.035
+		noise.fractal_octaves = 4
+		var height := noise.get_seamless_image(384, 384)
+		var pixels := Image.create(384, 384, false, Image.FORMAT_RGB8)
+		for y in 384:
+			for x in 384:
+				pixels.set_pixel(x, y, Color(rng.randf(), height.get_pixel(x, y).r, float(rng.randf() < 0.045)))
+		pixels.generate_mipmaps()
+		_surface_texture = ImageTexture.create_from_image(pixels)
+	surface_material = ShaderMaterial.new()
+	surface_material.shader = preload("res://circuit_surface.gdshader")
+	surface_material.set_shader_parameter("detail_map", _surface_texture)
+	return surface_material
+
+
 func _grain(random: RandomNumberGenerator) -> StandardMaterial3D:
-	var size := 256 if high_quality else 128
+	var size := 128
 	var image := Image.create(size, size, false, Image.FORMAT_RGB8)
 	for y in size:
 		for x in size:
 			var grain := random.randf_range(0.74, 1.0)
 			var shade := grain + 0.03 * sin(TAU * x / size) * cos(TAU * y / (size / 2))
-			if high_quality and random.randf() < 0.045:
-				shade *= 0.71
 			image.set_pixel(x, y, Color(shade, shade, shade))
 	image.generate_mipmaps()
 	var material := StandardMaterial3D.new()
 	material.albedo_texture = ImageTexture.create_from_image(image)
-	if high_quality:
-		material.roughness = 0.78
-		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return material
