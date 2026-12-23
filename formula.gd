@@ -10,16 +10,18 @@ const BLACK := Color("#0b0f16")
 const SATIN := Color("#333945")
 const STEEL := Color("#a4afbb")
 const PAINT := [Color("#ff6020"), Color("#16dbc2"), Color("#ffe32e"),
-	Color("#54a4ff"), Color("#eb325c"), Color("#b283ff")]
+	Color("#54a4ff"), Color("#eb325c"), Color("#b283ff"), Color("#eef4ff"), Color("#9cfa32")]
 
-# All six cars use the same generated parts. Only paint and lights vary.
+# All six cars use the same generated parts. The wheel meshes are cached per compound.
 static var _carbon: ArrayMesh
 static var _paint: ArrayMesh
 static var _lights: ArrayMesh
-static var _rubber: Array[ArrayMesh] = []
+const Weekend = preload("res://weekend.gd")
+static var _compounds := {}
 static var _shadow: PlaneMesh
 var chassis := Node3D.new()
 var wheels: Array[MeshInstance3D] = []
+var _paint_finish := StandardMaterial3D.new()
 var _leds := StandardMaterial3D.new()
 var _braking := false
 
@@ -31,7 +33,7 @@ func build(front: float, rear: float, radius: float, livery := 0) -> void:
 	chassis.name = "Chassis"
 	add_child(chassis)
 	_part(_carbon, "Carbon", chassis)
-	var paint := StandardMaterial3D.new()
+	var paint := _paint_finish
 	paint.albedo_color = PAINT[livery]
 	paint.roughness = 0.23
 	paint.clearcoat_enabled = true
@@ -47,10 +49,26 @@ func build(front: float, rear: float, radius: float, livery := 0) -> void:
 	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for s in [-1, 1]:
 		for axle in 2:
-			var wheel := _part(_rubber[axle], "Wheel%d" % wheels.size())
+			var wheel := _part(_compounds[1][axle], "Wheel%d" % wheels.size())
 			wheel.position = Vector3((FRONT_TRACK_HALF if axle == 0 else REAR_TRACK_HALF) * s, radius, -front if axle == 0 else rear)
 			wheels.append(wheel)
 	animate(0, 0)
+
+
+func set_paint(index: int) -> void:
+	_paint_finish.albedo_color = PAINT[index]
+
+
+func set_compound(index: int) -> void:
+	if not _compounds.has(index):
+		_build_tyres(wheels[0].position.y, index)
+	for i in wheels.size():
+		wheels[i].mesh = _compounds[index][i % 2]
+
+
+func _build_tyres(radius: float, index: int) -> void:
+	var ring: Color = Weekend.RINGS[index]
+	_compounds[index] = [_wheel(radius, 0.166, ring), _wheel(radius, 0.205, ring)]
 
 
 func _part(mesh: Mesh, title: String, parent: Node = self) -> MeshInstance3D:
@@ -68,7 +86,7 @@ func _generate(front: float, rear: float, radius: float) -> void:
 	g.project_faces = true
 	g.box(Vector3(0, 0.114, 0.28), Vector3(1.64, 0.06, 2.6), BLACK)
 	# Cross sections from nose cone to gearbox, with a separate airbox spine.
-	_loft(g, [
+	_loft(trim, [
 		[-2.82, 0.18, 0.23, 0.055], [-2.73, 0.13, 0.29, 0.105],
 		[-2.17, 0.16, 0.41, 0.15], [-1.63, 0.21, 0.51, 0.205],
 		[-1.04, 0.13, 0.57, 0.27], [-0.59, 0.12, 0.63, 0.34],
@@ -116,7 +134,7 @@ func _generate(front: float, rear: float, radius: float) -> void:
 		_loft(trim, [[-0.61, 0.62, 0.66, 0.052], [-0.526, 0.593, 0.68, 0.11]], Color.WHITE, x * 0.585)
 		g.box(Vector3(x * 0.585, 0.636, -0.521), Vector3(0.145, 0.046, 0.012), STEEL)
 		# Undercut sidepods, painted intake lips, cooling louvres and floor edges.
-		_loft(g, [[-0.55, 0.305, 0.555, 0.255], [-0.39, 0.22, 0.586, 0.32],
+		_loft(trim, [[-0.55, 0.305, 0.555, 0.255], [-0.39, 0.22, 0.586, 0.32],
 			[0.04, 0.14, 0.565, 0.35], [0.47, 0.14, 0.475, 0.31],
 			[0.93, 0.14, 0.31, 0.205], [1.32, 0.141, 0.204, 0.085]], CARBON, x * 0.495)
 		_loft(trim, [[-0.58, 0.324, 0.56, 0.26], [-0.44, 0.314, 0.583, 0.313]], Color.WHITE, x * 0.495)
@@ -175,7 +193,7 @@ func _generate(front: float, rear: float, radius: float) -> void:
 	_carbon = g.mesh(finish)
 	_paint = trim.mesh()
 	_lights = lights.mesh()
-	_rubber = [_wheel(radius, 0.166), _wheel(radius, 0.205)]
+	_build_tyres(radius, 1)
 	_shadow = _contact_patch(front, rear)
 
 
@@ -284,7 +302,7 @@ func _flap(g: Geometry, trim: Geometry) -> void:
 
 # Continuous rounded tyre shoulders and recessed wheel covers, with a
 # contrasting sidewall ring and index marks so rotation is visible.
-func _wheel(r: float, width: float) -> ArrayMesh:
+func _wheel(r: float, width: float, stripe: Color) -> ArrayMesh:
 	var g := Geometry.new()
 	var rubber := Color("#292b30")
 	var last := PackedVector3Array()
@@ -293,7 +311,7 @@ func _wheel(r: float, width: float) -> ArrayMesh:
 		[-width + 0.036, 0.997, rubber], [-width + 0.061, 0.999, Color("#313138")],
 		[0.0, 1.00, rubber], [width - 0.061, 0.999, rubber], [width - 0.036, 0.997, Color("#303037")],
 		[width - 0.016, 0.986, rubber], [width, 0.93, SATIN],
-		[width + 0.004, 0.87, rubber], [width + 0.005, 0.846, Color("#ffce59")],
+		[width + 0.004, 0.87, rubber], [width + 0.005, 0.846, stripe],
 		[width, 0.72, BLACK], [width, 0.69, STEEL], [width - 0.016, 0.64, BLACK]]
 	for band in bands:
 		var ring := PackedVector3Array()

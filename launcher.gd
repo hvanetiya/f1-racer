@@ -36,12 +36,17 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
 		if aids.visible:
 			aids.close.call_deferred()
+		elif setup.garage.visible:
+			setup.garage.close.call_deferred()
 		elif setup.panel.visible:
 			setup.panel.close.call_deferred()
 
 
 func _input(event: InputEvent) -> void:
-	if setup.panel.visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+	if setup.garage.visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		setup.garage.close()
+	elif setup.panel.visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		setup.panel.close()
 	elif aids.visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
@@ -52,7 +57,13 @@ func _input(event: InputEvent) -> void:
 func _start() -> void:
 	if is_instance_valid(game):
 		return
+	if not setup.garage.config.ready():
+		setup.reset_loading()
+		setup.garage.open()
+		return
 	game = Track.instantiate()
+	game.weekend = setup.garage.config
+	game.get_node("Circuit").weekend = game.weekend
 	game.get_node("Circuit").selection = setup.selected
 	game.race.difficulty = setup.difficulty
 	game.aids_panel = aids
@@ -67,8 +78,13 @@ func _start() -> void:
 
 
 func _return_to_menu() -> void:
+	if not is_instance_valid(game):
+		return
+	game.get_node("HUD").hide()
 	game.release_graphics()
 	game.queue_free()
 	game = null
 	$Menu.show()
 	setup.reset_loading()
+	if not setup.garage.config.ready():
+		setup.garage.open()

@@ -18,6 +18,10 @@ var sound := preload("res://race_audio.gd").new()
 var race := preload("res://race.gd").new()
 const Graphics = preload("res://graphics.gd")
 var graphics: Graphics
+const Weekend = preload("res://weekend.gd")
+const Rain = preload("res://rain.gd")
+var weekend: Weekend
+var rain: Rain
 var _last_frame := 0
 var _previous_cap := 60
 var _applied_detail := 0
@@ -34,6 +38,14 @@ func _ready() -> void:
 		graphics.begin(viewport.get_visible_rect().size * viewport.get_screen_transform().get_scale())
 		Engine.max_fps = graphics.target
 		timing.graphics = graphics
+		if weekend:
+			car.model.set_paint(weekend.paint)
+			car.model.set_compound(weekend.tyre)
+			car.tyre_grip = weekend.traction()
+			timing.weekend = weekend
+			race.rival_grip = [1.0, 0.99, 1.02, 0.92][weekend.forecast]
+			race.player_paint = weekend.paint
+			race.rival_tyre = [1, 1, 2, 3][weekend.forecast]
 		_daylight(circuit.selection)
 		_apply_graphics()
 		if circuit.high_quality:
@@ -66,9 +78,7 @@ func _set_paused(value: bool) -> void:
 	controls.reset()
 	timing.show_overlay(value)
 	for voice in sound.get_children():
-		voice.stream_paused = value
-	_last_frame = 0
-	graphics.reset_sample()
+		voice.stream_paused = value and not (race.retired and voice == sound.crash)
 
 
 func _notification(what: int) -> void:
@@ -94,6 +104,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _restart() -> void:
+	if weekend and not weekend.ready():
+		exit_requested.emit()
+		return
 	_set_paused(false)
 	controls.reset()
 	race.reset()
@@ -112,9 +125,17 @@ func _physics_process(delta: float) -> void:
 		if race.finished:
 			_set_paused(true)
 			return
+		if race.classifying:
+			race.update(circuit.distance, delta, false)
+			timing.queue_redraw()
+			sound.mix(car, delta, false)
+			return
 		if race.countdown > 0.0:
 			if race.tick_grid(delta, gas > 0):
 				if race.countdown == 0:
+					if weekend and not weekend.consume(int(Time.get_unix_time_from_system())):
+						exit_requested.emit()
+						return
 					sound.go.play()
 				else:
 					sound.light.play()
@@ -136,8 +157,15 @@ func _physics_process(delta: float) -> void:
 	car.advance(delta)
 	circuit.check_rail(car, delta)
 	if circuit is CircuitTrack:
+		race.update(circuit.distance, delta, false)
+		if race.retired:
+			sound.mix(car, delta, true)
+			_process(0)
+			_set_paused(true)
+			return
 		timing.advance(circuit.distance, delta)
-		race.update(circuit.distance, delta, timing.lap > race.laps)
+		if timing.lap > race.laps:
+			race.finish()
 	sound.mix(car, delta, true)
 
 
@@ -146,7 +174,7 @@ func _process(delta: float) -> void:
 		return
 	var alpha := Engine.get_physics_interpolation_fraction()
 	if circuit is CircuitTrack:
-		if race.finished:
+		if race.finished or race.classifying:
 			alpha = 1.0
 		if delta > 0 and race.countdown == 0 and not race.finished:
 			var now := Time.get_ticks_usec()
@@ -161,6 +189,8 @@ func _process(delta: float) -> void:
 	car.present(alpha)
 	if circuit is CircuitTrack:
 		chase.follow(camera, car, circuit.route, circuit.distance, delta)
+		if rain:
+			rain.advance(delta, car.velocity.length(), graphics.detail)
 	else:
 		chase.follow(camera, car, null, 0, delta)
 
@@ -182,7 +212,7 @@ func _apply_graphics() -> void:
 	camera.far = [0, 215, 320, 480, 610][level]
 	chase.allow_blur = level >= 3
 	var env: Environment = $Daylight.environment
-	env.fog_density = [0, 0.0035, 0.0021, 0.00128, 0.00102][level]
+	env.fog_density = [0, 0.0023, 0.00146, 0.00086, 0.00065][level]
 	var sun: DirectionalLight3D = $Sun
 	RenderingServer.directional_shadow_atlas_set_size(2048 if level >= 3 else 1024, true)
 	sun.directional_shadow_max_distance = [0, 23, 36, 62, 84][level]
@@ -201,9 +231,9 @@ func _daylight(track: int) -> void:
 	env.ambient_light_color = Color("#d9e3f5")
 	env.ambient_light_energy = 0.37
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.22
+	env.tonemap_exposure = 1.08
 	env.tonemap_white = 5.0
-	env.fog_light_color = Color("#e6dbc9" if track == 3 else "#cfdfeb")
+	env.fog_light_color = Color("#b9ad9e" if track == 3 else "#91a7bd")
 	var noise := FastNoiseLite.new()
 	noise.seed = 83 + track
 	noise.frequency = 0.017
@@ -221,8 +251,24 @@ func _daylight(track: int) -> void:
 		sky.set_shader_parameter("horizon", Color("#d8e3e9"))
 		sky.set_shader_parameter("zenith", Color("#1c5990"))
 		sun.rotation_degrees.y = 153
-		env.fog_light_color = Color("#cddcea")
+		env.fog_light_color = Color("#96abc0")
 	elif track == 3:
 		sky.set_shader_parameter("horizon", Color("#ffd5ab"))
 		sky.set_shader_parameter("zenith", Color("#32588e"))
+	if weekend:
+		match weekend.forecast:
+			1, Weekend.RAIN:
+				var wet := weekend.forecast == Weekend.RAIN
+				sun.light_color = Color("#dce9fb")
+				sun.light_energy = 0.52 if wet else 0.89
+				env.ambient_light_energy = 0.49
+				sky.set_shader_parameter("overcast", 0.94 if wet else 0.64)
+				if wet:
+					rain = Rain.new()
+					camera.add_child(rain)
+			2:
+				sun.light_color = Color("#ffdfb2")
+				sun.rotation_degrees.x = -62
+				sky.set_shader_parameter("horizon", Color("#ffdfbf"))
+				sky.set_shader_parameter("overcast", -0.35)
 	env.sky.sky_material = sky

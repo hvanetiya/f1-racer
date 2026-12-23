@@ -5,6 +5,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 // share the same texture and mesh batch. UV2 stores the road coordinates.
 uniform sampler2D detail_map : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool full_detail = true;
+uniform bool wet = false;
 varying vec3 tint;
 varying float turf;
 varying highp vec4 near_uv;
@@ -42,6 +43,12 @@ void fragment() {
 		// Sparse rubber debris off the normal line, softened by the mip chain.
 		shade -= (1.0 - lane) * 0.48 * smoothstep(0.91, 0.99, pattern.r);
 		relief = 0.24;
+		if (wet) {
+			float water = smoothstep(0.24, 0.7, pattern.g + variation * 0.6);
+			rough = mix(0.53, 0.30, water) + worn * 0.08;
+			base *= vec3(0.58, 0.64, 0.73);
+			relief *= 0.27;
+		}
 	} else if (turf > 0.5) {
 		base = mix(tint * vec3(0.60, 0.82, 0.62), tint * vec3(1.32, 1.1, 1.12),
 			smoothstep(0.21, 0.79, pattern.g + variation));
@@ -57,6 +64,6 @@ void fragment() {
 		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * vec3(ripple.x, 0.0, ripple.y));
 	}
 	ALBEDO = base * max(0.24, shade);
-	ROUGHNESS = clamp(rough, 0.46, 1.0);
+	ROUGHNESS = clamp(rough, 0.29, 1.0);
 	SPECULAR = 0.27;
 }

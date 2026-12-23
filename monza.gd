@@ -18,6 +18,8 @@ const GRAVEL := Color("#c7ab82")
 const ARMCO := Color("#929eab")
 
 @export_range(0, 6) var selection := 0
+const Weekend = preload("res://weekend.gd")
+var weekend: Weekend
 var high_quality := true
 var surface_material: ShaderMaterial
 static var _surface_texture: ImageTexture
@@ -29,11 +31,17 @@ var distance := 0.0
 
 func _ready() -> void:
 	route = Route.new(selection)
-	line = RacingLine.new(route)
+	line = RacingLine.new(route, weekend.traction() if weekend else 1.0)
 	distance = route.length - 24
 	var random := RandomNumberGenerator.new()
 	random.seed = 5793
 	var material: Material = _surface() if high_quality else _grain(random)
+	if weekend and weekend.forecast == Weekend.RAIN:
+		if surface_material:
+			surface_material.set_shader_parameter("wet", true)
+		else:
+			material.roughness = 0.49
+			material.albedo_color = Color("#c1cddd")
 	var scenery := Scenery.new()
 	if selection in [Route.SPIELBERG, Route.SPA]:
 		terrain = Hillside.new()

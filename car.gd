@@ -73,6 +73,7 @@ var velocity := Vector2.ZERO
 var draft := 0.0
 var impact := 0.0
 var surface_grip := 1.0
+var tyre_grip := 1.0 # Compound and weather, independent of off-track detection.
 var gear := 1
 var rpm := IDLE
 var tyre_slip := 0.0
@@ -233,7 +234,7 @@ func _integrate(dt: float) -> void:
 	# Each axle sees a different sideways speed as the body rotates.
 	var front_velocity := Vector2(speed, drift + FRONT_ARM * _yaw_rate)
 	var rear_slip := drift - REAR_ARM * _yaw_rate
-	var grip := (GRIP + DOWNFORCE * speed_sq) * surface_grip
+	var grip := (GRIP + DOWNFORCE * speed_sq) * surface_grip * tyre_grip
 	var front_limit := grip * (REAR_ARM / (FRONT_ARM + REAR_ARM) + _load_shift)
 	var rear_limit := grip - front_limit
 	var pedal := 1.0 - exp(-PEDAL_RESPONSE * dt)

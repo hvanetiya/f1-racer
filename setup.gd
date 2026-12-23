@@ -9,6 +9,8 @@ const MUTED := Color("#a9b5c8")
 const BORDER := Color("#303c4e")
 const COUNTRIES := ["ITALY", "MEXICO", "BRAZIL", "UNITED STATES", "JAPAN", "AUSTRIA", "BELGIUM"]
 
+var garage := preload("res://garage.gd").new()
+var garage_button: Button
 var selected := 0
 var laps := 3
 var difficulty := 1
@@ -19,6 +21,7 @@ var graphics := preload("res://graphics.gd").new()
 var panel := preload("res://graphics_panel.gd").new()
 var graphics_button: Button
 var loading := false
+var _refresh_in := 0.0
 var _launch: Button
 var _tracks: Array[Button] = []
 var _levels: Array[Button] = []
@@ -44,6 +47,9 @@ func _ready() -> void:
 	_button("+", Rect2(1122, 291, 70, 56), _adjust.bind(1), 28)
 	for i in 3:
 		_levels.append(_button(["Easy", "Normal", "Hard"][i], Rect2(782 + i * 139, 402, 132, 54), _level.bind(i)))
+	garage.config.load_settings()
+	garage_button = _button("", Rect2(472, 31, 502, 58), garage.open)
+	garage.applied.connect(_garage_label)
 	graphics.load_settings()
 	graphics_button = _button("", Rect2(782, 499, 410, 51), panel.show)
 	panel.settings = graphics
@@ -55,6 +61,7 @@ func _ready() -> void:
 	_select(selected)
 	_level(difficulty)
 	add_child(panel)
+	add_child(garage)
 
 
 func _button(title: String, rect: Rect2, action: Callable, font_size := 18) -> Button:
@@ -66,6 +73,9 @@ func _button(title: String, rect: Rect2, action: Callable, font_size := 18) -> B
 
 func _select(index: int) -> void:
 	selected = index
+	garage.track = index
+	garage.config.predict(index)
+	_garage_label()
 	for i in _tracks.size():
 		_tracks[i].highlight(i == selected)
 	queue_redraw()
@@ -88,7 +98,28 @@ func _summary() -> void:
 		graphics.QUALITY[c[0]], graphics.CLARITY[c[1]] + " clarity", graphics.limit()]
 
 
+func _process(dt: float) -> void:
+	if loading or not is_visible_in_tree() or garage.visible:
+		return
+	_refresh_in -= dt
+	if _refresh_in <= 0:
+		_refresh_in = 1.0
+		_garage_label()
+
+
+func _garage_label() -> void:
+	var cfg := garage.config
+	var uses := cfg.available(cfg.tyre, int(Time.get_unix_time_from_system()))
+	garage_button.text = "Garage   /   %s   /   %s  %d/3   /   %s   ›" % [
+		cfg.COLOURS[cfg.paint], cfg.TYRES[cfg.tyre], uses, cfg.WEATHER[cfg.forecast]]
+	if _launch and not loading:
+		_launch.text = "START RACE    ›" if uses > 0 else "CHOOSE TYRES    ›"
+
+
 func _start() -> void:
+	if not garage.config.ready():
+		garage.open()
+		return
 	if loading:
 		return
 	loading = true
@@ -140,5 +171,6 @@ func _draw() -> void:
 
 func reset_loading() -> void:
 	loading = false
-	_launch.text = "START RACE    ›"
+	garage.config.predict(selected, true)
+	_garage_label()
 	queue_redraw()

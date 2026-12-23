@@ -24,11 +24,14 @@ var elapsed := 0.0
 var best := 0.0
 var lap := 0
 var last_lap := 0.0
+var last_invalid := false
 var _previous := 0.0
 var _checkpoint := 0
 var route: Route
 const Graphics = preload("res://graphics.gd")
 var graphics: Graphics
+const Weekend = preload("res://weekend.gd")
+var weekend: Weekend
 var _map := preload("res://approach_map.gd").new()
 var _background := _panel(PANEL)
 
@@ -78,6 +81,7 @@ func show_overlay(paused: bool) -> void:
 
 func reset(distance: float) -> void:
 	last_lap = 0.0
+	last_invalid = false
 	lap = 0
 	elapsed = 0.0
 	_previous = distance
@@ -100,17 +104,18 @@ func advance(distance: float, delta: float) -> void:
 			var finished := roundi((elapsed - remainder) * 1000.0) / 1000.0
 			if lap > 0:
 				last_lap = finished
-			if lap > 0 and (best == 0.0 or finished < best):
+				last_invalid = race.control.invalid
+			if lap > 0 and not last_invalid and (best == 0.0 or finished < best):
 				best = finished
 				var save := ConfigFile.new()
 				save.set_value(route.key_name, "best_ms", roundi(best * 1000.0))
 				if save.save(save_path) != OK:
 					push_warning("Could not save circuit best lap.")
+			race.control.new_lap()
 			lap += 1
 			elapsed = remainder
 			_checkpoint = 0
-	if lap > 0 or distance != _previous or race.seconds < 1.0:
-		queue_redraw()
+	queue_redraw()
 	_previous = distance
 
 
@@ -137,8 +142,17 @@ func _draw() -> void:
 	if graphics and graphics.choices[4]:
 		var reading := "%d FPS" % graphics.measured if graphics.measured else "%d FPS target" % graphics.target
 		_text(Vector2(987, 107), "%s   /   %s   /   %d%%" % [reading, graphics.QUALITY[graphics.detail], roundi(100 * graphics.scale)], 16, Color.WHITE)
+	if weekend and not race.finished:
+		var label := "%s    /    %s" % [Weekend.WEATHER[weekend.forecast].to_upper(), Weekend.TYRES[weekend.tyre].to_upper()]
+		var width := ThemeDB.fallback_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+		var x := roundi(size.x - 40 - width)
+		_text(Vector2(x, 674), label, 17, Color.WHITE)
+		draw_circle(Vector2(x - 20, 668), 10, Weekend.RINGS[weekend.tyre])
+		draw_circle(Vector2(x - 20, 668), 6, Color("#141c29"))
 	var mid := size.x * 0.5
-	if race.countdown > 0:
+	if race.finished or race.classifying:
+		_result(mid)
+	elif race.countdown > 0:
 		draw_style_box(_background, Rect2(mid - 145, 32, 290, 62))
 		for i in 5:
 			var on := i < race.lights
@@ -153,10 +167,8 @@ func _draw() -> void:
 		draw_style_box(_background, Rect2(mid - 85, 32, 170, 52))
 		draw_rect(Rect2(mid - 73, 43, 6, 30), race.guide.current)
 		_text(Vector2(mid - 48, 67), "BRAKE" if braking else "LIFT OFF", 24, Color.WHITE)
-	if race.finished:
-		draw_style_box(_background, Rect2(mid - 190, 170, 380, 112))
-		_text(Vector2(mid - 150, 218), "FINISH    P%d / %d" % [race.rank, Race.GRID_SIZE], 32, Color.WHITE)
-		_text(Vector2(mid - 150, 255), "TIME    " + _time(race.seconds), 21, ACCENT)
+	if not race.finished and not race.classifying and race.countdown <= 0 and not overlay.visible:
+		_flags(mid)
 	# Keep the racing surface clear. A thin outline protects the type on sky.
 	_text(Vector2(34, 40), "POSITION", 14, Color.WHITE)
 	_text(Vector2(34, 85), "%d" % race.rank, 42, ACCENT)
@@ -166,9 +178,15 @@ func _draw() -> void:
 	_text(Vector2(144, 81), "%d / %d" % [clampi(lap, 1, race.laps), race.laps], 29, Color.WHITE)
 	_text(Vector2(246, 44), _time(elapsed), 24, Color.WHITE)
 	_text(Vector2(246, 75), "BEST   " + (_time(best) if best > 0 else "—"), 16, Color.WHITE)
-	if last_lap > 0 and elapsed < 5.0:
+	if race.control.invalid and not race.finished:
+		_text(Vector2(34, 115), "LAP INVALID", 17, Color("#ff9572"))
+	elif last_invalid and elapsed < 5:
+		_text(Vector2(34, 115), "LAST LAP INVALID", 17, Color("#ff9572"))
+	elif last_lap > 0 and elapsed < 5.0:
 		_text(Vector2(34, 115), "LAST LAP   " + _time(last_lap), 17, ACCENT if last_lap == best else Color.WHITE)
-	_map.render(self, race, _previous)
+	if race.control.penalty and not race.finished:
+		_text(Vector2(34, 142), "PENALTY    +%d s" % race.control.penalty, 17, ACCENT)
+	_map.render(self, race, race.progress)
 
 	var car := race.player
 	_text(Vector2(38, 659), "%03d" % roundi(car.velocity.length() * 3.6), 60, Color.WHITE)
@@ -186,3 +204,58 @@ func _draw() -> void:
 		_text(Vector2(42, 686), "AUTO GAS" if race.auto_armed else "TAP GAS", 15, ACCENT)
 	elif car.draft > 0.2:
 		_text(Vector2(42, 686), "SLIPSTREAM", 15, ACCENT)
+
+
+func _result(mid: float) -> void:
+	draw_style_box(_background, Rect2(mid - 236, 168, 472, 148))
+	if race.retired:
+		draw_rect(Rect2(mid - 235, 185, 6, 110), Color("#ff493c"))
+		_text(Vector2(mid - 195, 222), "DNF    /    CRASH", 34, Color.WHITE)
+		_text(Vector2(mid - 195, 270), "Race ended after a heavy impact", 21, MUTED)
+		return
+	var heading := "PROVISIONAL" if race.classifying else "FINISH"
+	for row in 4:
+		for col in 6:
+			draw_rect(Rect2(mid - 202 + col*9, 192 + row*9, 9, 9), Color.WHITE if (row+col)%2 else Color.BLACK)
+	_text(Vector2(mid - 127, 220), "%s    P%d / %d" % [heading, race.rank, Race.GRID_SIZE], 26, Color.WHITE)
+	_text(Vector2(mid - 198, 263), "TIME    " + _time(race.seconds + race.control.penalty), 22, ACCENT)
+	if race.control.penalty:
+		var summary := "+%d s penalty included" % race.control.penalty
+		if race.classifying:
+			summary += "    /    %.1f s left" % race.adjustment_left
+		_text(Vector2(mid - 198, 294), summary, 18, MUTED)
+
+
+func _flags(mid: float) -> void:
+	var rules := race.control
+	var flag := Color.TRANSPARENT
+	var text := ""
+	var warning := false
+	if rules.yellow:
+		flag = ACCENT
+		text = "SLOW DOWN    /    NO PASSING"
+	elif rules.blue:
+		flag = Color("#338fff")
+		text = "BEING LAPPED    /    LET CAR BY"
+	elif rules.white:
+		flag = Color.WHITE
+		text = "SLOW CAR AHEAD"
+	elif rules.green > 0:
+		flag = Color("#2ce19b")
+		text = "TRACK CLEAR"
+	if rules.give_back:
+		text = "GIVE POSITION BACK    %.1f s" % rules.remaining
+		if flag == Color.TRANSPARENT:
+			flag = ACCENT
+	elif rules.notice > 0 and not rules.yellow:
+		text = rules.message
+		flag = Color.WHITE
+		warning = true
+	if text.is_empty():
+		return
+	draw_style_box(_background, Rect2(mid - 210, 105, 420, 53))
+	var p := Vector2(mid - 191, 119)
+	draw_rect(Rect2(p, Vector2(39, 25)), flag)
+	if warning:
+		draw_colored_polygon(PackedVector2Array([p, p + Vector2(39, 0), p + Vector2(0, 25)]), Color.BLACK)
+	_text(Vector2(mid - 133, 139), text, 19, Color.WHITE)

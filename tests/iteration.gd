@@ -27,13 +27,48 @@ func _tap(point: Vector2) -> void:
 
 
 func _run() -> void:
+	_test_weekend()
 	_test_tilt()
 	_test_graphics()
 	var previous_cap := Engine.max_fps
 	var app := Launcher.instantiate()
 	app.aids.save_path = ""
 	app.get_node("Menu/Setup").graphics.save_path = ""
+	var weekend = app.get_node("Menu/Setup").garage.config
+	weekend.save_path = ""
+	weekend.mode = 1
+	weekend.tyre = 2
 	root.add_child(app)
+	await process_frame
+	_tap(app.setup.garage_button.get_global_rect().get_center())
+	_check(app.setup.garage.visible, "Open garage")
+	_tap(Vector2(1150, 214))
+	_tap(Vector2(725, 590))
+	_tap(Vector2(342, 540))
+	_tap(Vector2(1140, 62))
+	_check(not app.setup.garage.visible and weekend.paint == 4 and weekend.forecast == 3 and weekend.tyre == 3, "Garage touch choices")
+	app._start()
+	var wet = app.game
+	wet.set_physics_process(false)
+	_check(wet.rain != null and wet.car.tyre_grip == 0.94 and wet.race.line.traction == 0.94, "Rain reaches physics and planner")
+	_check(wet.car.model._paint_finish.albedo_color == wet.car.model.PAINT[4], "Selected paint")
+	for ai in wet.race.rivals:
+		_check(ai.visual._paint_finish.albedo_color != wet.car.model._paint_finish.albedo_color, "Distinct player colour")
+		_check(ai.visual.wheels[0].mesh == wet.car.model.wheels[0].mesh, "Wet tyres for rivals")
+	for use in 3:
+		wet._restart()
+		var now := int(Time.get_unix_time_from_system())
+		_check(weekend.available(3, now) == 3 - use, "No use on grid")
+		for tick in 260:
+			wet._physics_process(DT)
+		_check(weekend.available(3, now) == 2 - use, "One use at lights out")
+	wet._restart()
+	_check(app.game == null and app.setup.garage.visible, "Empty tyre sends restart to garage")
+	await process_frame # Let the previous race HUD leave the input tree.
+	_tap(Vector2(800, 214))
+	_tap(Vector2(725, 530))
+	_tap(Vector2(1140, 62))
+	_check(weekend.tyre == 2 and weekend.forecast == 0, "Switch to available compound")
 	await process_frame
 	_check(app.setup.graphics.recommend("Adreno (TM) 750") == 3, "Adreno 750 defaults to High")
 	_check(app.setup.graphics.recommend("Adreno 610") == 1, "Keep low default on older GPUs")
@@ -77,6 +112,8 @@ func _run() -> void:
 		_check(game.race.rank == 3 and game.race.rivals.size() == 5, "Grid")
 		if selection == 0:
 			_test_grid(game)
+			_test_traffic(game)
+			_test_stewards(game)
 		if selection == Race.Route.SPA:
 			_check(length > 7003.99 and length < 7004.01, "Spa distance")
 			_check(absf(route.height(901) + 41) < 0.05, "Eau Rouge compression")
@@ -106,6 +143,7 @@ func _run() -> void:
 		game._restart()
 		_check(game.timing.lap == 0 and car.velocity == Vector2.ZERO, "Restart")
 		_check(game.race.assist == assist and game.race.show_line == visible, "Restart aid settings")
+		_test_map(game.race)
 		_test_line(game.race)
 		if selection == 0:
 			_test_pedals(game.race)
@@ -138,6 +176,36 @@ func _run() -> void:
 		await process_frame
 	print("Iteration smoke test ", "FAILED" if failed else "passed")
 	quit(1 if failed else 0)
+
+
+func _test_weekend() -> void:
+	var cfg := preload("res://weekend.gd").new()
+	cfg.save_path = "user://test_garage.cfg"
+	cfg.paint = 6
+	cfg.tyre = 0
+	var now := int(Time.get_unix_time_from_system())
+	for track in cfg.RAIN_CHANCE.size():
+		cfg._roll = (cfg.RAIN_CHANCE[track] - 0.5) / 100.0
+		cfg.predict(track)
+		_check(cfg.forecast == cfg.RAIN, "Auto rain below track threshold")
+		cfg._roll += 0.01
+		cfg.predict(track)
+		_check(cfg.forecast != cfg.RAIN, "Dry above track threshold")
+	for i in 4:
+		cfg.mode = i + 1
+		cfg.predict(0)
+		_check(cfg.forecast == i and cfg.recommended() == [0, 0, 2, 3][i], "Weather grip order")
+	_check(cfg.traction() < cfg.GRIP[cfg.RAIN][3] and cfg.GRIP[0][0] > 1.0, "Soft grip in rain and dry")
+	for i in 3:
+		_check(cfg.consume(now), "Three soft starts")
+	_check(not cfg.consume(now) and cfg.available(1, now) == 3, "Independent reserves")
+	var restored := preload("res://weekend.gd").new()
+	restored.save_path = cfg.save_path
+	restored.load_settings()
+	_check(restored.paint == 6 and restored.mode == 4 and restored.tyre == 0, "Saved garage")
+	_check(restored.available(0, now + 599) == 0 and restored.next_use(0, now + 599) == 1, "Cooldown persists")
+	_check(restored.available(0, now + 600) == 1 and restored.available(0, now + 1800) == 3, "Offline refills")
+	_check(restored.consume(now + 650) and restored.next_use(0, now + 650) == 550, "Refill progress retained")
 
 
 func _test_graphics() -> void:
@@ -221,6 +289,164 @@ func _test_grid(game) -> void:
 	_check(race.launch_power() == 1, "Penalty expires")
 	game._restart()
 	_check(not race.jumped and race.lights == 0 and not game.sound.go.playing, "Reset start")
+
+
+func _test_traffic(game) -> void:
+	var race: Race = game.race
+	var car := race.player
+	var route := race.route
+	var runs := []
+	for delay in [12, 12, 70]:
+		game._restart()
+		race.countdown = 0
+		for tick in 300:
+			if tick == delay:
+				game.controls._update_touch(1, Vector2(960, 500), true)
+			game._physics_process(DT)
+			if tick == 10:
+				for ai in race.rivals:
+					_check(ai.speed == 0, "Rival jumped the lights")
+		runs.append([race.rank, race.rivals[2].progress])
+	_check(runs[0] == runs[1], "Launch changed on restart")
+	_check(runs[0][0] <= 3 and runs[0][0] < runs[2][0], "Good reaction should beat a late start")
+	game._restart()
+	race.countdown = 0
+	for tick in 480:
+		game._physics_process(DT)
+		_check(car.impact == 0 and not race.retired, "Rivals must avoid the stopped player")
+	_check(race.rank == Race.GRID_SIZE and race.control.yellow, "Stalled car bypass and caution")
+	game._restart()
+	var ai := race.rivals[0]
+	for other in race.rivals:
+		other.finished = ai != other
+	race.seconds = 6
+	race.progress = 200
+	race._lane = 0
+	race._along = 42
+	ai.lane = 2.58
+	ai.speed = 45
+	ai.progress = 199
+	ai.lateral_speed = -4
+	ai.passing = true
+	ai.pass_car = race.rivals.size()
+	ai.pass_lane = -3
+	for tick in 40:
+		race._decide(ai, DT)
+		_check(ai.lane >= Race.WIDTH, "Rival squeezed player while passing")
+	_check(not race._clear(ai, -3), "Rival merged across player")
+	ai.progress = 175
+	ai.lane = 0
+	ai.speed = 78
+	ai.passing = false
+	race._decide(ai, DT)
+	_check(ai.target < ai.speed, "Rival must brake for a slower car")
+	ai.lane = 3
+	race.control.hazard(245)
+	race._decide(ai, DT)
+	_check(ai.target < 65 and not ai.passing, "Caution speed and passing")
+	game._restart()
+	race.countdown = 0
+	car.position = route.point(100, 9.99)
+	car.velocity = Vector2(28, -35)
+	game._physics_process(DT)
+	_check(game.paused and race.retired and race.finished and not game.timing.resume.visible, "Wall crash must retire")
+	_check(car.velocity == Vector2.ZERO, "Crash stopped car")
+	game._pause()
+	_check(game.paused, "Cannot resume a retirement")
+	game._restart()
+	_check(not game.paused and not race.retired and not race.finished, "Recovery after retirement")
+	race.countdown = 0
+	car.position = route.point(100, 9.99)
+	car.velocity = Vector2(3, -35)
+	game._physics_process(DT)
+	_check(not race.retired, "Minor scrape should be survivable")
+	game._restart()
+	race.countdown = 0
+	ai.progress = 105
+	car.position = route.point(100, ai.lane)
+	car.velocity = Vector2(0, -28)
+	game._physics_process(DT)
+	_check(race.retired, "Heavy rear-end collision")
+	game._restart()
+
+
+func _test_stewards(game) -> void:
+	var race: Race = game.race
+	var rules := race.control
+	_check(not rules.beyond_line(6.8, 0, Vector3.FORWARD), "Legal kerb use")
+	_check(rules.beyond_line(-7.15, 0, Vector3.FORWARD), "Four wheels over line")
+	_check(not rules.beyond_line(7.15, 0.4, Vector3.FORWARD), "One tyre still on circuit")
+	for n in 4:
+		for tick in 60:
+			rules.observe(DT, true, false, 1, 0)
+		_check(rules.strikes == n + 1 and rules.invalid, "One strike per excursion")
+		for tick in 30:
+			rules.observe(DT, false, false, 1, 0)
+		if n == 2:
+			_check(rules.penalty == 0 and "FINAL" in rules.message, "Last warning")
+	_check(rules.penalty == 5, "Fourth track limits violation")
+	var timing = game.timing
+	var saved_path: String = timing.save_path
+	timing.save_path = "user://test_invalid_lap.cfg"
+	timing.lap = 1
+	timing.best = 0
+	timing.elapsed = 82.0
+	timing._checkpoint = race.route.gates.size()
+	timing._previous = race.route.length - 1
+	timing.advance(1, DT)
+	timing.save_path = saved_path
+	_check(timing.last_invalid and timing.best == 0 and not rules.invalid, "Invalid best lap excluded")
+	game._restart()
+	rules = race.control
+	rules.observe(DT, true, false, 1, 0)
+	rules.observe(DT, true, false, 0, 1)
+	_check(rules.give_back == 1, "Off-track pass detected")
+	rules.observe(DT, false, false, 2, 1)
+	_check(rules.give_back == 1, "Must let the right car past")
+	rules.observe(DT, false, false, 3, 0)
+	_check(rules.give_back == 0 and rules.penalty == 0, "Returned place")
+	game._restart()
+	rules = race.control
+	rules.observe(DT, false, true, 1, 0)
+	rules.observe(DT, false, true, 0, 1)
+	_check(rules.give_back == 1 and rules.yellow, "Passing under yellow")
+	rules.observe(DT, false, false, 0, 1)
+	_check(rules.green > 0 and not rules.yellow, "All clear after caution")
+	for tick in 310:
+		rules.observe(DT, false, false, 0, 1)
+	_check(rules.penalty == 10 and rules.give_back == 0, "Kept advantage")
+	race.rivals[0].progress = race.route.length - 4
+	race.rivals[0].speed = 45
+	race.rank = 1
+	race.seconds = 95
+	race.finish()
+	_check(race.classifying, "Provisional result while penalty runs")
+	for tick in 610:
+		race.update(0, DT, false)
+	_check(race.finished and race.rank == 2 and race.seconds + rules.penalty == 105, "Penalty changes result")
+	game._restart()
+	_check(race.control.strikes == 0 and race.control.penalty == 0, "Clear stewards on restart")
+
+
+func _test_map(race: Race) -> void:
+	var map := preload("res://approach_map.gd").new()
+	var route := race.route
+	var start := route.point(0)
+	map._camera(race, 0)
+	var at_rest := map._project(route.point(0, 6), 0)
+	race.player.velocity = Vector2(0, -86)
+	map._camera(race, route.length)
+	_check(map._project(start, 0).distance_to(map.CENTER) < 0.1, "Map lap wrap")
+	var near := map._project(route.point(0, 6), 0)
+	var far := map._project(route.point(90, 6), 90)
+	var far_left := map._project(route.point(90, -6), 90)
+	_check(near.x > at_rest.x and far.y < near.y, "Map speed perspective")
+	_check(far.distance_to(far_left) < 1.5 * near.distance_to(map.CENTER), "Map depth")
+	for station in range(0, int(route.length), 15):
+		map._camera(race, station)
+		var p := map._project(route.point(station + 36), 36)
+		_check(p.is_finite() and p.distance_to(map.CENTER) < 320, "Map turn projection")
+	race.player.velocity = Vector2.ZERO
 
 
 func _test_line(race: Race) -> void:

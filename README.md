@@ -6,6 +6,61 @@ graphics quality. You start third in a field of six. Wait for all five red
 lights to go out and listen for the high tone before touching gas. An early
 tap or hold limits engine power for the first 1.6 seconds. Braking is safe.
 
+## Garage
+
+Tap **Garage** at the top of Race setup. Pick one of eight car colours,
+check the forecast and choose your tyres. The preview, race car and HUD
+use the same compound colours. The grip percentages compare with the
+original dry asphalt grip. Grass, gravel and kerbs still affect grip.
+
+| Conditions | Soft | Medium | Hard | Wet |
+| --- | ---: | ---: | ---: | ---: |
+| Clear | **110.5%** | 105.5% | 100% | 84% |
+| Cloudy | **108%** | 103.5% | 98% | 88% |
+| Hot | 99% | 105.5% | **108%** | 78% |
+| Rain | 63% | 60% | 56% | **94%** |
+
+**Auto** picks weather for the race. The chance of rain is 20% at Monza,
+12% at Mexico City, 32% at Interlagos, 15% at Austin, 30% at Suzuka,
+24% at the Red Bull Ring and 40% at Spa. These are game settings. You can
+also pick the conditions yourself. The forecast stays fixed during the
+race and on direct restarts. Returning to setup rolls a new Auto forecast.
+Rain adds spray-like streaks, darker skies and wet asphalt. Rivals adjust
+their pace for the conditions independently of your tyre choice.
+
+Each compound starts with three uses. Lights out spends one, including
+after a restart. Leaving the grid before lights out costs nothing. Each
+compound recovers one use every ten minutes up to three, even with the
+game closed. Pick another compound if yours runs out. If all four run out
+you must wait for the next refill. The timer uses the device clock. Choices
+and refill times are saved locally in `user://garage.cfg`. See `weekend.gd`
+for the grip table, rain chances and timer. There is no tyre wear or pit stop.
+
+## Race control
+
+- Rivals react after a repeatable delay, hold their lane off the grid,
+  check for closing cars before moving across and leave room alongside.
+  They slow under yellow and yield when being lapped. You can still collide.
+- Yellow means slow down and avoid overtaking. Green means the caution
+  has ended. White warns about a slow car ahead. Blue asks you to let a
+  faster car lap you. The chequered flag marks the finish.
+- Keeping a tyre on the white line is legal. All four wheels beyond it
+  invalidate the lap for best time. Each excursion counts once. The third
+  gets a final black-and-white warning. Each further one adds five seconds.
+- If you gain a place off track or under yellow, let the same driver back
+  through within five seconds. Keeping the advantage or crossing the finish
+  with the place still owed adds ten seconds. The provisional result counts
+  down while following cars can beat your adjusted time.
+- A severe crash ends your race immediately with a DNF. Restart or return to
+  setup. A light scrape is survivable. The threshold is 12 m/s closing speed
+  into the contact, so a glancing brush at high speed can still be safe.
+
+This is a simplified sprint ruleset inspired by the [FIA penalty guidelines](https://www.fia.com/sites/default/files/2026_f1_penalty_guidelines.pdf#page=2)
+and [flag signals](https://api.fia.com/system/files/documents/appendix_h_2026_published_12032026.pdf#page=19).
+The return window and crash threshold are game choices. Rivals are constrained
+to stay on track. Penalty adjudication applies to the player. There is no
+fault review, safety car, red flag suspension or black flag disqualification.
+
 ## Driving
 
 - On Android hold the phone in landscape with the screen angled towards you.
@@ -16,7 +71,8 @@ tap or hold limits engine power for the first 1.6 seconds. Braking is safe.
   toggles pause while racing.
 - The eight-speed gearbox shifts automatically. Watch the rev lights, speed,
   gear, position and lap. The white ribbon above the speed shows the next
-  section of road in perspective. You are yellow and nearby rivals are red.
+  section of road in perspective. It leans into turns and lowers as you
+  speed up. The yellow arrow is you. Red arrows mark nearby rivals.
   Following closely reduces drag.
 - Race time starts at lights out. Lap timing starts when crossing the line.
   Pass the checkpoints in order and cross forwards to finish each lap. Best
@@ -56,7 +112,7 @@ leaving two metres from the car's centre to each track edge. It compares a
 wider line with a shorter alternative. It works backwards from corners for
 braking and forwards for acceleration, using grip, downforce, power and drag.
 The faster predicted lap supplies the arrows, steering target and rivals'
-preferred path. This approximates a fast dry lap without traffic. The model
+preferred path. This estimates a fast lap for the selected tyres and weather without traffic. The model
 doesn't guarantee the fastest possible time.
 
 ## Circuits and limits
@@ -82,8 +138,7 @@ The original test oval remains available separately in `oval.tscn`.
 
 The player uses a two-axle model with load transfer, limited combined grip,
 downforce and speed-dependent drag. The rivals use a planned path and
-speed profile. Contacts are simplified. The game has no damage model or
-pit strategy. Sounds are synthesized.
+speed profile. Contacts are simplified. Damage does not accumulate. Sounds are synthesized.
 
 ## Graphics and testing
 
@@ -126,7 +181,8 @@ godot --headless --editor --path . --quit
 godot --headless --path . --script tests/iteration.gd
 ```
 
-The smoke test checks graphics controls, simulated FPS drops and recovery,
+The smoke test checks the garage, offline refills, wet grip, launch reaction,
+traffic gaps, penalties, crash retirement, graphics controls, simulated FPS drops and recovery,
 timing gates, automatic shifts, grip, brake priority,
 grid order, countdown cues, early starts, car width, Spa elevation and touch controls. On each circuit it compares predicted lap
 times against the centreline, then drives solo laps using both

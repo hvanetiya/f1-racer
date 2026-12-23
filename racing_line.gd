@@ -10,9 +10,11 @@ var offset := PackedFloat32Array()
 var speed := PackedFloat32Array()
 var brake_limit := PackedFloat32Array()
 var seconds := INF
+var traction := 1.0
 
 
-func _init(path: Route) -> void:
+func _init(path: Route, grip_factor := 1.0) -> void:
+	traction = grip_factor
 	route = path
 	# Balance a wide, low-curvature line against a shorter, tighter lap.
 	for tension in [0.0, 0.0004]:
@@ -80,7 +82,7 @@ func _optimise(tension: float) -> PackedFloat32Array:
 
 # Work in squared speed so each step uses v² = u² + 2as. Start at the
 # slowest apex, propagate braking backwards and available power forwards.
-func _speeds(lanes: PackedFloat32Array, braking: PackedFloat32Array) -> PackedFloat32Array:
+func _speeds(lanes: PackedFloat32Array, braking: PackedFloat32Array, factor := traction) -> PackedFloat32Array:
 	var points := _positions(lanes)
 	var v2 := PackedFloat32Array()
 	var bends := PackedFloat32Array()
@@ -93,7 +95,7 @@ func _speeds(lanes: PackedFloat32Array, braking: PackedFloat32Array) -> PackedFl
 		bends.append(k)
 		ds.append(points[i].distance_to(points[next]))
 		# v² / radius <= usable fraction of mechanical grip + aero load.
-		var limit := Car.GRIP * LATERAL / maxf(0.0001, k - Car.DOWNFORCE * LATERAL)
+		var limit := Car.GRIP * factor * LATERAL / maxf(0.0001, k - Car.DOWNFORCE * factor * LATERAL)
 		v2.append(minf(top * top, limit))
 		if v2[i] < v2[apex]:
 			apex = i
@@ -101,7 +103,7 @@ func _speeds(lanes: PackedFloat32Array, braking: PackedFloat32Array) -> PackedFl
 		var i := apex
 		for step in route.count:
 			var j: int = posmod(i + direction, route.count)
-			var grip := Car.GRIP + Car.DOWNFORCE * v2[i]
+			var grip := (Car.GRIP + Car.DOWNFORCE * v2[i]) * factor
 			var side := bends[i] * v2[i]
 			var spare := sqrt(maxf(0.0, grip * grip - side * side))
 			var drag := Car.ROLLING_DRAG + Car.AIR_DRAG * v2[i]

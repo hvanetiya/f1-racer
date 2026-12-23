@@ -9,6 +9,9 @@ const START_TIME := 4.2
 const LAUNCH_PENALTY := 1.6 # Seconds for full throttle to return after a jump start.
 const GAP := 5.65
 const WIDTH := 2.35
+const LANE_LIMIT := 4.65
+const Rules = preload("res://race_control.gd")
+const REACTION := [0.245, 0.280, 0.265, 0.305, 0.290] # Seconds after lights out.
 
 class Rival:
 	var visual: Formula
@@ -17,7 +20,11 @@ class Rival:
 	var progress := 0.0
 	var lane := 0.0
 	var target := 0.0
-	var passing := 0.0
+	var reaction := 0.0
+	var passing := false
+	var pass_lane := 0.0
+	var pass_car := -1
+	var avoiding := false
 	var lateral_speed := 0.0
 	var wheel_angle := 0.0
 	var previous_angle := 0.0
@@ -31,6 +38,12 @@ class Rival:
 	var braking := false
 
 
+var control := Rules.new()
+var retired := false
+var classifying := false
+var adjustment_left := 0.0
+var _along := 0.0
+var _across := 0.0
 var route: Route
 var player: RaceCar
 var rivals: Array[Rival] = []
@@ -45,6 +58,10 @@ var seconds := 0.0
 var progress := -24.0
 var _lane := 0.0
 var _last_distance := 0.0
+var rival_grip := 1.0
+var player_paint := 0
+var rival_tyre := 1
+var rival_speed: PackedFloat32Array
 var line: RacingLine
 var assist := 1
 var brake_assist := 2
@@ -61,12 +78,15 @@ func setup(path: Route, car: RaceCar, plan: RacingLine) -> void:
 	route = path
 	player = car
 	line = plan
+	# The player's tyre choice must not change the rivals' grip.
+	rival_speed = line.speed if is_equal_approx(rival_grip, line.traction) else line._speeds(line.offset, PackedFloat32Array(), rival_grip)
 	set_guide(show_line)
 	for i in GRID_SIZE - 1:
 		var ai := Rival.new()
 		ai.visual = Formula.new()
 		add_child(ai.visual)
-		ai.visual.build(RaceCar.FRONT_ARM, RaceCar.REAR_ARM, RaceCar.WHEEL_RADIUS, i + 1)
+		ai.visual.build(RaceCar.FRONT_ARM, RaceCar.REAR_ARM, RaceCar.WHEEL_RADIUS, 0 if i + 1 == player_paint else i + 1)
+		ai.visual.set_compound(rival_tyre)
 		rivals.append(ai)
 	reset()
 
@@ -161,6 +181,12 @@ func launch_power() -> float:
 
 
 func reset() -> void:
+	control = Rules.new()
+	retired = false
+	classifying = false
+	adjustment_left = 0
+	_along = 0
+	_across = 0
 	auto_armed = false
 	assisted_brake = 0.0
 	_pass_time = 0.0
@@ -182,7 +208,9 @@ func reset() -> void:
 		ai.lane = -2.65 if slot % 2 == 0 else 2.65
 		ai.speed = 0.0
 		ai.pace = [0.76, 0.88, 0.99][difficulty] * [0.965, 0.91, 1.02, 0.95, 1.05][i]
-		ai.passing = 0.0
+		ai.passing = false
+		ai.avoiding = false
+		ai.reaction = REACTION[i] + [0.07, 0.0, -0.04][difficulty]
 		ai.finished = false
 		ai.braking = false
 		ai.lateral_speed = 0.0
@@ -205,131 +233,274 @@ func _tow(ahead: float, lateral: float) -> float:
 
 
 func _clear(driver: Rival, lane: float) -> bool:
-	if absf(lane) > 4.45:
+	if absf(lane) > LANE_LIMIT:
 		return false
-	if absf(gap(driver.progress, progress)) < 12 and absf(_lane - lane) < WIDTH:
-		return false
-	for other in rivals:
-		if other != driver and not other.finished and absf(gap(driver.progress, other.progress)) < 12 and absf(other.lane - lane) < WIDTH:
+	for i in rivals.size() + 1:
+		var human := i == rivals.size()
+		var other: Rival = null if human else rivals[i]
+		if (human and classifying) or (not human and (other == driver or other.finished)):
+			continue
+		var ahead := gap(driver.progress, progress if human else other.progress)
+		var relative := (_along if human else other.speed) - driver.speed
+		var future := ahead + relative * 0.65
+		if minf(ahead, future) > 11 or maxf(ahead, future) < -11:
+			continue
+		var x := _lane if human else other.lane
+		var dx := _across if human else other.lateral_speed
+		# Reserve the entire path of a merge, including a faster car behind.
+		if maxf(x, x + dx * 0.35) >= minf(lane, driver.lane) - WIDTH and minf(x, x + dx * 0.35) <= maxf(lane, driver.lane) + WIDTH:
 			return false
 	return true
 
 
 func _decide(ai: Rival, delta: float) -> void:
 	var index := roundi(wrapf(ai.progress + 3, 0, route.length) / route.step) % route.count
-	ai.target = line.speed[index] * ai.pace
-	var nearest := 46.0
+	var caution := control.caution_at(ai.progress, route.length)
+	ai.target = rival_speed[index] * ai.pace
+	var nearest := 130.0
 	var lead_lane := 0.0
+	var leader := -1
 	var lead_speed := 0.0
 	var draft := 0.0
 	var alongside := false
-	for other in rivals.size() + 1:
-		var is_player := other == rivals.size()
-		if not is_player and rivals[other] == ai:
+	var low := -LANE_LIMIT
+	var high := LANE_LIMIT
+	var yield_lap := false
+	var launch := seconds < 2.0
+	for i in rivals.size() + 1:
+		var human := i == rivals.size()
+		var other: Rival = null if human else rivals[i]
+		if (human and classifying) or (not human and (other == ai or other.finished)):
 			continue
-		if not is_player and rivals[other].finished:
+		var s := progress if human else other.progress
+		var ahead := gap(ai.progress, s)
+		if ahead < -70 or ahead > 130:
 			continue
-		var delta_s := gap(ai.progress, progress if is_player else rivals[other].progress)
-		var lane := _lane if is_player else rivals[other].lane
-		draft = maxf(draft, _tow(delta_s, ai.lane - lane))
-		if absf(delta_s) < GAP + 2.0:
+		var x := _lane if human else other.lane
+		var dx := _across if human else other.lateral_speed
+		var speed := _along if human else other.speed
+		var separation := x - ai.lane
+		var closing := ai.speed - speed
+		var predicted := ahead - closing * 0.42
+		draft = maxf(draft, _tow(ahead, separation))
+		if ahead < 0 and s > ai.progress and ahead > -55 and closing < -0.5:
+			yield_lap = true
+		# Brake or stay in our corridor before a car reaches our rear axle.
+		if minf(ahead, predicted) < GAP + 2 and maxf(ahead, predicted) > -GAP - 2:
 			alongside = true
-		if delta_s > 0 and delta_s < nearest and absf(lane - ai.lane) < WIDTH + 0.35:
-			nearest = delta_s
-			lead_lane = lane
-			lead_speed = player.velocity.length() if is_player else rivals[other].speed
-	ai.target *= 1.0 + draft * 0.055
-	if nearest < 40 and lead_speed < ai.target + 1.0:
-		var direction := -1 if lead_lane > 0 else 1
-		for side in [direction, -direction]:
-			var candidate: float = lead_lane + side * 3.4
-			if _clear(ai, candidate):
-				ai.passing = candidate
-				break
-		var closing := maxf(0, nearest - GAP - 1)
-		ai.target = minf(ai.target, lead_speed + closing * 1.55)
-	elif not alongside and absf(ai.lane - ai.passing) < 0.3:
-		ai.passing = 0.0
-	# Start the turn before the apex. Ease into and out of lane changes,
-	# limiting lateral acceleration and steering angle even at low speeds.
-	var wanted := ai.passing if ai.passing != 0.0 else line.lane_at(ai.progress + 0.22 * ai.speed)
-	if alongside and ai.passing == 0.0:
+			var margin := WIDTH + 0.20
+			if separation > 1.7:
+				high = minf(high, x - margin + clampf(dx * 0.24, -0.8, 0.0))
+			elif separation < -1.7:
+				low = maxf(low, x + margin + clampf(dx * 0.24, 0.0, 0.8))
+		var same_path := absf(separation) < WIDTH + 0.25 or absf(separation + (dx - ai.lateral_speed) * 0.28) < WIDTH
+		var obstruction := speed < 3.0 and seconds > 5.0
+		if ahead > 0 and ahead < nearest and (same_path or (caution and not obstruction)):
+			leader = i
+			nearest = ahead
+			lead_lane = x
+			lead_speed = maxf(0, speed)
+	if caution:
+		ai.target *= 0.70
+	elif yield_lap:
+		ai.target *= 0.82
+	elif not launch:
+		ai.target *= 1.0 + draft * 0.045
+	# Hang back far enough to steer around a stalled car. Leave the
+	# centre of a crowded grid free until there is a clear path through.
+	var stalled := seconds > 1.05 and leader != -1 and lead_speed < 1.0
+	var wanted := line.lane_at(ai.progress + 0.22 * ai.speed)
+	if nearest < 130:
+		var room := maxf(0, nearest - GAP - 1.5)
+		if stalled and not ai.passing:
+			room = maxf(0, nearest - 19.0)
+		# Leave a braking buffer when approaching a much slower car.
+		var safe := sqrt(lead_speed * lead_speed + 2.0 * 33.0 * room)
+		ai.target = minf(ai.target, minf(safe, lead_speed + room * 1.3))
+	var hold_lane := launch or yield_lap or caution
+	if hold_lane:
 		wanted = ai.lane
-	var limit := minf(5.6, ai.speed * 0.20)
+		if not ai.avoiding:
+			ai.passing = false
+	var can_pass := stalled or (not hold_lane and not ai.braking)
+	if can_pass and not ai.passing and not alongside and nearest < 42 and lead_speed < ai.speed + 1.0:
+		var direction := -1 if lead_lane > 0 else 1
+		for sign_side in [direction, -direction]:
+			var candidate: float = lead_lane + sign_side * (2.7 if stalled else 3.35)
+			if _clear(ai, candidate):
+				ai.pass_car = leader
+				ai.avoiding = stalled
+				ai.pass_lane = candidate
+				ai.passing = true
+				break
+	if ai.passing:
+		wanted = ai.pass_lane
+		var against_player := ai.pass_car == rivals.size()
+		var target_s := progress if against_player else rivals[ai.pass_car].progress
+		var separation := gap(ai.progress, target_s)
+		if not alongside and (separation < -10 or separation > 50 or (against_player and classifying)):
+			ai.passing = false
+			ai.avoiding = false
+	if alongside and not ai.passing:
+		wanted = ai.lane
+	if low > high:
+		ai.target = minf(ai.target, maxf(0, ai.speed - 4))
+		low = ai.lane
+		high = ai.lane
+	wanted = clampf(wanted, low, high)
+	var limit := minf(5.6, ai.speed * (0.54 if ai.avoiding else 0.20))
 	var desired := clampf((wanted - ai.lane) * 4.6, -limit, limit)
-	var rate := minf(14.0, ai.speed * 0.58)
+	var rate := minf(14.0, ai.speed * (1.8 if ai.avoiding else 0.58))
 	ai.lateral_speed = clampf(move_toward(ai.lateral_speed, desired, rate * delta), -limit, limit)
-	ai.lane = clampf(ai.lane + ai.lateral_speed * delta, -5, 5)
+	# Cancel inward momentum at the safety margin without snapping sideways.
+	var next := ai.lane + ai.lateral_speed * delta
+	next = clampf(next, minf(low, ai.lane), maxf(high, ai.lane))
+	ai.lateral_speed = (next - ai.lane) / delta
+	ai.lane = next
 
 
-func update(distance: float, delta: float, complete: bool) -> void:
-	seconds += delta
-	progress += gap(_last_distance, distance)
-	_last_distance = distance
-	var tangent := route.direction(distance)
-	var side := Vector3(-tangent.z, 0, tangent.x)
-	_lane = (player.position - route.point(distance)).dot(side)
-	player.draft = 0.0
-	for ai in rivals:
-		if ai.finished:
-			continue
-		_decide(ai, delta)
-		var accel := minf(11.8 + ai.speed * 0.12, 800 / maxf(1, ai.speed)) * ai.pace
-		ai.braking = ai.target < ai.speed - 0.25
-		var previous_speed := ai.speed
-		accel += ai.current.basis.z.y * 9.81
-		ai.speed = move_toward(ai.speed, ai.target, delta * (accel if ai.target > ai.speed else 45.0))
-		# The inside lane travels a shorter arc. Subtract the speed used
-		# to change lanes before converting tyre travel to centreline metres.
-		var index := roundi(wrapf(ai.progress, 0, route.length) / route.step) % route.count
-		var arc := clampf(1.0 - ai.lane * route.curvature(index), 0.65, 1.35)
-		var along := sqrt(maxf(0, ai.speed * ai.speed - ai.lateral_speed * ai.lateral_speed))
-		var start := ai.progress
-		ai.progress += along * delta / arc
-		if ai.progress >= route.length * laps:
-			ai.finished = true
-			ai.visual.hide()
-			continue
-		_contacts(ai, side)
-		# Resolve overlapping contacts without ever teleporting a car backwards.
-		ai.progress = clampf(ai.progress, start, start + along * delta / arc + 0.05)
-		var ahead := gap(progress, ai.progress)
-		if player.velocity.dot(Vector2(tangent.x, tangent.z)) > 22:
-			player.draft = maxf(player.draft, _tow(ahead, _lane - ai.lane))
-		_pose(ai, delta, previous_speed)
-	rank = 1
-	for ai in rivals:
-		if ai.finished or ai.progress > progress:
-			rank += 1
-	finished = complete
+func _drive(ai: Rival, delta: float) -> void:
+	if ai.finished:
+		return
+	if seconds <= ai.reaction:
+		_contacts(ai)
+		return
+	_decide(ai, delta)
+	var previous_speed := ai.speed
+	var accel := minf(11.8 + ai.speed * 0.12, 800 / maxf(1, ai.speed)) * ai.pace
+	# Cold tyres and a clutch take-up ramp constrain the opening run.
+	var launch: float = ([9.45, 10.0, 10.45][difficulty] + 0.00145 * ai.speed * ai.speed) * smoothstep(0, 0.16, seconds - ai.reaction)
+	accel = lerpf(minf(accel, launch), accel, smoothstep(4, 7, seconds))
+	accel = maxf(0, accel * rival_grip + ai.current.basis.z.y * 9.81)
+	ai.braking = ai.target < ai.speed - 0.25
+	ai.speed = move_toward(ai.speed, ai.target, delta * (accel if ai.target > ai.speed else 45.0 * rival_grip))
+	var index := roundi(wrapf(ai.progress, 0, route.length) / route.step) % route.count
+	var arc := clampf(1.0 - ai.lane * route.curvature(index), 0.65, 1.35)
+	var along := sqrt(maxf(0, ai.speed * ai.speed - ai.lateral_speed * ai.lateral_speed))
+	var start := ai.progress
+	ai.progress += along * delta / arc
+	_contacts(ai)
+	ai.progress = clampf(ai.progress, start, start + along * delta / arc)
+	if ai.progress >= route.length * laps:
+		ai.finished = true
+		ai.visual.hide()
+		return
+	_pose(ai, delta, previous_speed)
 
 
-func _contacts(ai: Rival, side: Vector3) -> void:
+func _contacts(ai: Rival) -> void:
+	# Only actual overlap can register a hit. The larger planning margin
+	# above must never shove the player sideways.
 	var ds := gap(progress, ai.progress)
 	var dx := ai.lane - _lane
-	if absf(ds) < GAP and absf(dx) < WIDTH:
-		if absf(ds) > 3.5 and absf(dx) < 1.98:
-			if ds > 0:
-				player.impact = maxf(player.impact, player.velocity.length() - ai.speed)
-				player.velocity = player.velocity.limit_length(ai.speed * 0.95)
-				ai.progress += GAP - ds
-			else:
-				ai.speed = minf(ai.speed, player.velocity.length())
-				ai.progress -= GAP + ds
+	var under_yellow := control.caution_at(ai.progress, route.length)
+	if under_yellow and not classifying and _along > 3 and ds < 0 and ds > -GAP:
+		ai.speed = minf(ai.speed, _along)
+		ai.progress -= GAP + ds
+		ds = -GAP
+	if not classifying and absf(ds) < GAP and absf(dx) < 1.98:
+		if ds > 3.5:
+			player.impact = maxf(player.impact, _along - ai.speed)
+			player.velocity = player.velocity.limit_length(ai.speed)
+		elif ds < -3.5:
+			ai.speed = minf(ai.speed, maxf(0, _along))
+			ai.progress -= GAP + ds
 		else:
-			var push := (WIDTH - absf(dx)) * (1 if dx >= 0 else -1)
-			ai.lane = clampf(ai.lane + push * 0.7, -5.0, 5.0)
-			if ai.lateral_speed * push < 0.0:
-				ai.lateral_speed *= 0.5
-			player.position -= side * push * 0.3
-			player.impact = maxf(player.impact, absf(push) * 7.0)
+			var away := 1.0 if dx >= 0 else -1.0
+			player.impact = maxf(player.impact, (_across - ai.lateral_speed) * away)
+			ai.lane = clampf(_lane + away * 2.02, -LANE_LIMIT, LANE_LIMIT)
+			ai.lateral_speed = 0
 	for other in rivals:
 		if ai == other or other.finished:
 			continue
 		var ahead := gap(ai.progress, other.progress)
-		if ahead > 0 and ahead < GAP and absf(ai.lane - other.lane) < WIDTH:
+		if ahead > 0 and ahead < GAP and (absf(ai.lane - other.lane) < WIDTH or (under_yellow and other.speed > 3)):
 			ai.progress -= GAP - ahead
 			ai.speed = minf(ai.speed, other.speed)
+
+
+func update(distance: float, delta: float, complete: bool) -> void:
+	if finished:
+		return
+	if classifying:
+		_classify(delta)
+		return
+	seconds += delta
+	progress += gap(_last_distance, distance)
+	_last_distance = distance
+	var tangent := route.direction(distance)
+	var forward := Vector2(tangent.x, tangent.z).normalized()
+	var side := Vector2(-forward.y, forward.x)
+	_lane = (player.position - route.point(distance)).dot(Vector3(side.x, 0, side.y))
+	_along = player.velocity.dot(forward)
+	_across = player.velocity.dot(side)
+	player.draft = 0.0
+	control.incident = maxf(0, control.incident - delta)
+	if seconds > 5:
+		if _along < 3.0 and absf(_lane) < Route.HALF_WIDTH:
+			control.hazard(progress)
+		for ai in rivals:
+			if not ai.finished and ai.speed < 3.0:
+				control.hazard(ai.progress)
+	var ahead_mask := 0
+	var behind_mask := 0
+	control.blue = false
+	control.white = false
+	rank = 1
+	for i in rivals.size():
+		var ai := rivals[i]
+		_drive(ai, delta)
+		if ai.finished or ai.progress > progress:
+			rank += 1
+		if ai.finished:
+			continue
+		var ahead := gap(progress, ai.progress)
+		if _along > 22:
+			player.draft = maxf(player.draft, _tow(ahead, _lane - ai.lane))
+		if ai.progress > progress and ahead < 0 and ahead > -55 and ai.speed > _along:
+			control.blue = true
+		if seconds > 5 and ahead > 0 and ahead < 100 and ai.speed < 12 and _along > ai.speed + 10:
+			control.white = true
+		if ai.progress > progress and ai.speed > 3:
+			ahead_mask |= 1 << i
+		elif ai.progress < progress:
+			behind_mask |= 1 << i
+	if player.impact >= Rules.MAJOR_IMPACT:
+		retired = true
+		finished = true
+		player.velocity = Vector2.ZERO
+		player.set_controls(0, 0, 0)
+		auto_armed = false
+		return
+	if player.impact > 4:
+		control.hazard(progress)
+	control.observe(delta, control.beyond_line(_lane, player.heading, tangent),
+			control.caution_at(progress, route.length), ahead_mask, behind_mask)
+	if complete:
+		finish()
+
+
+func finish() -> void:
+	control.apply_pending()
+	adjustment_left = control.penalty
+	classifying = adjustment_left > 0 and rank < GRID_SIZE
+	finished = not classifying
+
+
+# Rivals have the actual penalty interval to finish ahead of the player.
+# Keep the clock frozen at the line and remove the player from traffic.
+func _classify(delta: float) -> void:
+	var dt := minf(delta, adjustment_left)
+	adjustment_left -= dt
+	control.incident = maxf(0, control.incident - dt)
+	rank = 1
+	for ai in rivals:
+		_drive(ai, dt)
+		if ai.finished:
+			rank += 1
+	if adjustment_left <= 0 or rank == GRID_SIZE:
+		classifying = false
+		finished = true
 
 
 func _pose(ai: Rival, dt: float, previous_speed := 0.0) -> void:
