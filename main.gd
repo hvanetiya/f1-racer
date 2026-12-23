@@ -10,12 +10,14 @@ const Monza = preload("res://monza.gd")
 @onready var camera: Camera3D = $ChaseCamera
 @onready var controls: RaceControls = $HUD/Controls
 
+var sound := preload("res://race_audio.gd").new()
 var race := preload("res://race.gd").new()
 var _camera_yaw := 0.0
 var _pullback := 0.0
 
 
 func _ready() -> void:
+	add_child(sound)
 	camera.fov = RaceCar.CAMERA_FOV
 	if circuit is Monza:
 		add_child(race)
@@ -41,9 +43,11 @@ func _restart() -> void:
 func _physics_process(delta: float) -> void:
 	if circuit is Monza:
 		if race.finished:
+			sound.mix(car, delta, false)
 			return
 		if race.countdown > 0.0:
 			race.countdown = maxf(0.0, race.countdown - delta)
+			sound.mix(car, delta, false)
 			timing.queue_redraw()
 			return
 	var steering := controls.get_steering_input(delta)
@@ -62,6 +66,7 @@ func _physics_process(delta: float) -> void:
 	if circuit is Monza:
 		timing.advance(circuit.distance, delta)
 		race.update(circuit.distance, delta, timing.lap > race.laps)
+	sound.mix(car, delta, true)
 
 
 func _process(delta: float) -> void:
