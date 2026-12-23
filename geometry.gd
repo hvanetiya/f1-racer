@@ -1,6 +1,7 @@
 extends RefCounted
 
 # Bake many coloured primitives into one static surface per moving part.
+var project_faces := false
 var surface := SurfaceTool.new()
 
 
@@ -10,10 +11,17 @@ func _init() -> void:
 
 func triangle(a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
 	surface.set_color(color)
-	surface.set_normal((b - a).cross(c - a).normalized())
+	var normal := (b - a).cross(c - a).normalized()
+	surface.set_normal(normal)
 	# Godot uses clockwise front faces.
 	for point in [a, c, b]:
-		surface.set_uv(Vector2(point.x, point.z) * 0.2)
+		var uv := Vector2(point.x, point.z) * 0.2
+		if project_faces:
+			match normal.abs().max_axis_index():
+				Vector3.AXIS_X: uv = Vector2(point.z, point.y)
+				Vector3.AXIS_Y: uv = Vector2(point.x, point.z)
+				Vector3.AXIS_Z: uv = Vector2(point.x, point.y)
+		surface.set_uv(uv)
 		surface.add_vertex(point)
 
 
