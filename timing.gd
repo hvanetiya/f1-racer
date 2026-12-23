@@ -15,8 +15,6 @@ var save_path: String
 const PANEL := Color("#101823e8")
 const MUTED := Color("#c2ccd5")
 const ACCENT := Color("#ffca3e")
-var origin: Vector2
-var scale_factor: float
 
 @onready var restart: Button = $Restart
 
@@ -29,7 +27,7 @@ var last_lap := 0.0
 var _previous := 0.0
 var _checkpoint := 0
 var route: Route
-var _map := PackedVector2Array()
+var _map := preload("res://approach_map.gd").new()
 var _background := _panel(PANEL)
 
 
@@ -37,14 +35,6 @@ func setup(path: Route, event: Race) -> void:
 	race = event
 	route = path
 	save_path = "user://" + route.key_name + ".cfg"
-	var bounds := Rect2()
-	for p in route.center:
-		bounds = bounds.expand(p)
-	scale_factor = minf(70 / bounds.size.x, 91 / bounds.size.y)
-	origin = Vector2(71, 84) - bounds.get_center() * scale_factor
-	for i in range(0, route.count, 5):
-		_map.append(origin + route.center[i] * scale_factor)
-	_map.append(_map[0])
 	var save := ConfigFile.new()
 	if save.load(save_path) == OK:
 		best = save.get_value(route.key_name, "best_ms", 0) / 1000.0
@@ -52,6 +42,9 @@ func setup(path: Route, event: Race) -> void:
 	pause_button = UI.new()
 	add_child(pause_button)
 	pause_button.configure("II", Rect2(1196, 24, 60, 58), toggle_requested.emit, 24)
+	for button in [restart, pause_button]:
+		button.add_theme_stylebox_override("normal", UI.panel(Color("#0b172690"), 14, Color("#ffffff55")))
+		button.add_theme_stylebox_override("hover", UI.panel(Color("#0b1726aa"), 14))
 	overlay = ColorRect.new()
 	add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -132,6 +125,7 @@ func _time(seconds: float) -> String:
 
 
 func _text(pos: Vector2, value: String, font_size: int, color: Color) -> void:
+	draw_string_outline(ThemeDB.fallback_font, pos + Vector2.DOWN, value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 5, Color("#08101baf"))
 	draw_string(ThemeDB.fallback_font, pos, value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
@@ -142,8 +136,11 @@ func _draw() -> void:
 	if race.countdown > 0:
 		draw_style_box(_background, Rect2(mid - 145, 32, 290, 62))
 		for i in 5:
-			var on := Race.START_TIME - race.countdown > 0.4 + i * 0.68
+			var on := i < race.lights
 			draw_circle(Vector2(mid + (i - 2) * 53, 63), 18, Color("#ff303c") if on else Color("#49505d"))
+		_text(Vector2(mid - 109, 125), "WAIT FOR LIGHTS OUT" if not race.jumped else "EARLY THROTTLE", 19, ACCENT)
+	elif race.jumped and race.seconds < Race.LAUNCH_PENALTY:
+		_text(Vector2(mid - 134, 72), "JUMP START    −    %.1f s" % (Race.LAUNCH_PENALTY - race.seconds), 23, ACCENT)
 	elif race.seconds < 0.9:
 		_text(Vector2(mid - 34, 79), "GO", 42, ACCENT)
 	elif race.guide and not overlay.visible and race.guide.current != Race.RacingGuide.CLEAR:
@@ -155,41 +152,32 @@ func _draw() -> void:
 		draw_style_box(_background, Rect2(mid - 190, 170, 380, 112))
 		_text(Vector2(mid - 150, 218), "FINISH    P%d / %d" % [race.rank, Race.GRID_SIZE], 32, Color.WHITE)
 		_text(Vector2(mid - 150, 255), "TIME    " + _time(race.seconds), 21, ACCENT)
-	draw_style_box(_background, Rect2(24, 24, 270, 120))
-	if last_lap > 0.0 and elapsed < 5.0:
-		draw_style_box(_background, Rect2(24, 151, 270, 38))
-		_text(Vector2(42, 176), "LAST LAP     " + _time(last_lap), 17, ACCENT if last_lap == best else Color.WHITE)
-	draw_polyline(_map, MUTED, 2.2, true)
-	var sample := roundi(_previous / route.step) % route.count
-	var marker := origin + route.center[sample] * scale_factor
-	for ai in race.rivals:
-		if not ai.finished:
-			var p := route.point(ai.progress)
-			draw_circle(origin + Vector2(p.x, p.z) * scale_factor, 2.7, Color("#ff7048"))
-	draw_circle(marker, 6, Color("#101823"))
-	draw_circle(marker, 4.5, ACCENT)
-	draw_line(Vector2(118, 40), Vector2(118, 128), Color("#ffffff36"))
-	for i in 3:
-		var stripe := Rect2(135, 42 + i*4, 21, 4) if route.id == Route.SPIELBERG else Rect2(135 + i * 7, 42, 7, 13)
-		draw_rect(stripe, Color(Route.Data.FLAGS[route.id][i]))
-	_text(Vector2(164, 55), route.title.to_upper(), 14, Color.WHITE)
-	_text(Vector2(135, 79), "LAP %d/%d     P%d/%d" % [clampi(lap, 1, race.laps), race.laps, race.rank, Race.GRID_SIZE], 13, ACCENT)
-	_text(Vector2(134, 104), _time(elapsed), 25, Color.WHITE)
-	_text(Vector2(135, 128), "BEST   " + (_time(best) if best > 0 else "—"), 15, MUTED)
+	# Keep the racing surface clear. A thin outline protects the type on sky.
+	_text(Vector2(34, 40), "POSITION", 14, Color.WHITE)
+	_text(Vector2(34, 85), "%d" % race.rank, 42, ACCENT)
+	_text(Vector2(65, 83), "/ %d" % Race.GRID_SIZE, 22, Color.WHITE)
+	draw_line(Vector2(123, 28), Vector2(123, 82), Color("#ffffffaa"), 2.0)
+	_text(Vector2(144, 40), "LAP", 14, Color.WHITE)
+	_text(Vector2(144, 81), "%d / %d" % [clampi(lap, 1, race.laps), race.laps], 29, Color.WHITE)
+	_text(Vector2(246, 44), _time(elapsed), 24, Color.WHITE)
+	_text(Vector2(246, 75), "BEST   " + (_time(best) if best > 0 else "—"), 16, Color.WHITE)
+	if last_lap > 0 and elapsed < 5.0:
+		_text(Vector2(34, 115), "LAST LAP   " + _time(last_lap), 17, ACCENT if last_lap == best else Color.WHITE)
+	_map.render(self, race, _previous)
 
 	var car := race.player
-	draw_style_box(_background, Rect2(969, 570, 285, 116))
-	_text(Vector2(989, 655), "%03d" % roundi(car.velocity.length() * 3.6), 50, Color.WHITE)
-	_text(Vector2(1093, 651), "km/h", 16, MUTED)
-	draw_style_box(_background, Rect2(1168, 607, 68, 64))
-	_text(Vector2(1190, 654), str(car.gear), 40, ACCENT)
+	_text(Vector2(38, 659), "%03d" % roundi(car.velocity.length() * 3.6), 60, Color.WHITE)
+	_text(Vector2(160, 657), "km/h", 16, Color.WHITE)
+	_text(Vector2(229, 654), str(car.gear), 42, ACCENT)
 	for i in 16:
 		var lit := car.rpm / RaceCar.REDLINE > (i + 1) / 17.0
-		var color := Color("#ff462f") if i >= 13 else ACCENT
-		draw_rect(Rect2(990 + i * 15.4, 588, 12, 8), color if lit else Color("#435065"))
+		var color := Color("#ff543d") if i >= 13 else ACCENT
+		var start := Vector2(42 + i * 13.6, 599)
+		draw_line(start, start + Vector2(2, -6), Color("#0c1624aa"), 12)
+		draw_line(start, start + Vector2(2, -6), color if lit else Color("#ffffff68"), 9)
 	if race.assisted_brake > 0.05:
-		_text(Vector2(993, 676), "BRAKE ASSIST", 13, Color("#ff7171"))
+		_text(Vector2(42, 686), "BRAKE ASSIST", 15, Color("#ff9172"))
 	elif race.speed_assist == 2 and race.countdown <= 0.0:
-		_text(Vector2(993, 676), "AUTO GAS" if race.auto_armed else "TAP GAS", 13, ACCENT)
+		_text(Vector2(42, 686), "AUTO GAS" if race.auto_armed else "TAP GAS", 15, ACCENT)
 	elif car.draft > 0.2:
-		_text(Vector2(993, 676), "SLIPSTREAM", 13, ACCENT)
+		_text(Vector2(42, 686), "SLIPSTREAM", 15, ACCENT)

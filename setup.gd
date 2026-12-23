@@ -7,7 +7,7 @@ const Route = preload("res://monza_route.gd")
 const Data = preload("res://circuits.gd")
 const MUTED := Color("#a9b5c8")
 const BORDER := Color("#303c4e")
-const COUNTRIES := ["ITALY", "MEXICO", "BRAZIL", "UNITED STATES", "JAPAN", "AUSTRIA"]
+const COUNTRIES := ["ITALY", "MEXICO", "BRAZIL", "UNITED STATES", "JAPAN", "AUSTRIA", "BELGIUM"]
 
 var selected := 0
 var laps := 3
@@ -123,7 +123,7 @@ func _draw() -> void:
 		var stripe := Rect2(82, 230 + 8*i, 36, 8) if selected == Route.SPIELBERG else Rect2(82 + i * 12, 230, 12, 24)
 		draw_rect(stripe, Color(Data.FLAGS[selected][i]))
 	_text(132, 249, COUNTRIES[selected], 16, MUTED)
-	_text(80, 290, Data.NAMES[selected], 32)
+	_text(80, 290, "Spa-Francorchamps" if selected == Route.SPA else Data.NAMES[selected], 32)
 	_text(557, 252, "%.3f km" % (Data.LENGTHS[selected] / 1000), 20)
 	var line := _maps[selected]
 	draw_polyline(line, Color("#080d14"), 14, true)

@@ -1,6 +1,6 @@
 extends RefCounted
 
-const Spielberg = preload("res://spielberg.gd")
+const Hillside = preload("res://hillside.gd")
 const Foliage = preload("res://foliage.gd")
 const Geometry = preload("res://geometry.gd")
 const Route = preload("res://monza_route.gd")
@@ -17,7 +17,7 @@ const BRAKING := [[912, -1], [2109, 1], [2469, -1], [2832, -1], [3909, 1], [5073
 
 var high_quality := true
 var _tree: ArrayMesh
-var terrain: Spielberg
+var terrain: Hillside
 
 
 # One shared, faceted tree, instanced in cullable groups along both sides.
@@ -71,7 +71,11 @@ func prepare(route: Route) -> void:
 		_tree = Foliage.mesh(terrain != null)
 	else:
 		_tree = _spruce() if terrain else _tree_mesh()
-	if terrain:
+	if route.id == Route.SPA:
+		route.braking = [[247, -1], [2284, -1], [2870, -1], [3625, 1], [4340, -1], [4780, -1], [6620, -1]]
+		route.stands = [[6934, -1], [0, -1], [70, -1], [142, -1], [635, -1], [710, -1],
+			[815, -1], [1060, -1], [1150, -1], [2190, -1], [6510, -1]]
+	elif terrain:
 		route.braking = [[330, -1], [1274, -1], [2086, -1], [2580, 1], [2910, 1], [3650, -1], [3884, -1]]
 		route.stands = [[4240, -1], [4310, -1], [61, -1], [130, -1], [465, -1], [539, -1],
 			[1160, -1], [1230, -1], [2000, -1], [3420, -1], [3490, -1], [3780, -1]]
@@ -95,7 +99,7 @@ func woodland(parent: Node3D, route: Route, first: int, last: int, rng: RandomNu
 			for stand in route.stands:
 				if stand[1] == s and absf(metres - stand[0]) < 48:
 					clear = true
-			var meadow := terrain and s > 0 and (metres < 1060 or metres > 3170)
+			var meadow := route.id == Route.SPIELBERG and s > 0 and (metres < 1060 or metres > 3170)
 			for row in (3 if terrain and high_quality else 2):
 				if meadow and row < 2:
 					continue
@@ -277,7 +281,9 @@ func _pits(parent: Node3D, route: Route) -> void:
 			for side in [-1, 1]:
 				g.box(Vector3(27, 9.8, z+side*6), Vector3(21, 0.37, 12.45), WHITE, Basis(Vector3.RIGHT, side * 0.26))
 			g.tube(Vector3(23, 8, z), Vector3(17, 11.3, z), 0.21, 0.09, SILVER)
-	g.bake(parent, "PitBuilding")
+	var pits := g.bake(parent, "PitBuilding")
+	if route.id == Route.SPA:
+		pits.position.z = 65.0
 
 
 # Original simplified silhouettes, placed beyond the racing surface.
@@ -324,6 +330,33 @@ func _local_landmarks(parent: Node3D, route: Route) -> void:
 				g.tube(pivot, p, 0.13, 0.13, WHITE, 4)
 				g.tube(p, q, 0.42, 0.42, RED, 5)
 				g.box(p, Vector3(2.7, 3.4, 3), [RED, WHITE, Color("#3789ae")][i % 3])
+		Route.SPA:
+			# Endurance pit garages along the descent to Eau Rouge.
+			for i in range(196, 290, 4):
+				var axes := Basis.looking_at(route.direction(i * route.step))
+				var p := route.at(i, 22)
+				g.box(p, Vector3(12, 12, 12.4), DARK, axes)
+				g.box(p + axes * Vector3(-6.15, 2, 0), Vector3(0.4, 3.9, 11.4), SILVER, axes)
+				g.box(p + axes * Vector3(-6, 5, 0), Vector3(0.4, 1.8, 11.5), Color("#47758d"), axes)
+				g.box(p + axes * Vector3(-1, 6.3, 0), Vector3(15, 0.44, 12.5), WHITE, axes)
+				g.box(p + axes * Vector3(-8.4, 6.3, 0), Vector3(0.24, 0.6, 12.45), RED, axes)
+			# A timber chalet with a pitched roof beyond the left verge.
+			var base := route.point(954, -39)
+			base.y = terrain.ground(base)
+			g.box(base, Vector3(14, 14, 10), Color("#884232"))
+			for side in [-1, 1]:
+				g.box(base + Vector3(4 * side, 9, 0), Vector3(9.6, 0.5, 12), DARK, Basis(Vector3.BACK, -side*0.45))
+				for window in 3:
+					g.box(base + Vector3(4.4 * side, 2 + window * 1.8, -5), Vector3(2, 1.1, 0.2), WHITE)
+			for distance in [1320, 2160, 6380]:
+				var i := roundi(distance / route.step)
+				var axes := route.axes(i)
+				var c := route.at(i, 0, 6.5)
+				for side in [-1, 1]:
+					g.box(c + axes * Vector3(12*side, -3.25, 0), Vector3(0.55, 6.5, 1.3), DARK, axes)
+				g.box(c, Vector3(25, 2, 1.3), DARK, axes)
+				g.box(c + Vector3.UP, Vector3(25, 0.16, 1.4), Color("#ffce26"), axes)
+				_label(parent, "SPA   /   FRANCORCHAMPS", c + axes.z * 0.68, axes, WHITE, 0.022)
 		Route.SPIELBERG:
 			# Open steel arch in the infield, seen across the long climb.
 			var base := route.point(738, 79)

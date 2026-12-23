@@ -2,8 +2,9 @@
 
 Open `project.godot` in Godot 4.3 and run the project. The landscape Android
 game starts in `launcher.tscn`. Select a circuit, 1–10 laps, difficulty and
-graphics quality. You start third in a field of six. Hold the throttle and
-wait for the five red lights to go out.
+graphics quality. You start third in a field of six. Wait for all five red
+lights to go out and listen for the high tone before touching gas. An early
+tap or hold limits engine power for the first 1.6 seconds. Braking is safe.
 
 ## Driving
 
@@ -14,7 +15,9 @@ wait for the five red lights to go out.
 - Use the pause button for Resume, Restart race and Race setup. Android Back
   toggles pause while racing.
 - The eight-speed gearbox shifts automatically. Watch the rev lights, speed,
-  gear, position, lap and minimap. Following closely reduces drag.
+  gear, position and lap. The white ribbon above the speed shows the next
+  section of road in perspective. You are yellow and nearby rivals are red.
+  Following closely reduces drag.
 - Race time starts at lights out. Lap timing starts when crossing the line.
   Pass the checkpoints in order and cross forwards to finish each lap. Best
   times are stored separately per circuit under `user://`.
@@ -66,10 +69,13 @@ doesn't guarantee the fastest possible time.
 | Austin | 5,513 |
 | Suzuka | 5,807 |
 | Red Bull Ring | 4,318 |
+| Spa-Francorchamps | 7,004 |
 
 These are approximate layouts. The Red Bull Ring in Spielberg has a
 65 m elevation range with a climb to Turn 3 and a downhill run to Turn 4.
-Its height profile is hand-shaped. Lap distances are measured in plan view.
+Spa drops to Eau Rouge, climbs through Raidillon and reaches the high
+point near Les Combes. Its elevation range is about 102 m. Both height
+profiles are hand-shaped. Lap distances are measured in plan view.
 The other courses are flat apart from Suzuka's overpass. Pit buildings, grandstands, trees, landmarks, kerbs and run-off
 are stylised. See [CREDITS.md](CREDITS.md) for sources and licensing.
 The original test oval remains available separately in `oval.tscn`.
@@ -102,7 +108,7 @@ godot --headless --path . --script tests/iteration.gd
 ```
 
 The smoke test checks timing gates, automatic shifts, grip, brake priority,
-grid order and touch controls. On each circuit it compares predicted lap
+grid order, countdown cues, early starts, car width, Spa elevation and touch controls. On each circuit it compares predicted lap
 times against the centreline, then drives solo laps using both
 scripted pedals and automatic gas and braking. It checks simulated tilt,
 overtaking, steering jumps and excursions. A six-car Red Bull Ring lap

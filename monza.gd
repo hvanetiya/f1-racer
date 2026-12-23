@@ -4,12 +4,12 @@ const Route = preload("res://monza_route.gd")
 const RacingLine = preload("res://racing_line.gd")
 const Geometry = preload("res://geometry.gd")
 const Scenery = preload("res://monza_scenery.gd")
-const Spielberg = preload("res://spielberg.gd")
+const Hillside = preload("res://hillside.gd")
 const SECTION := 48 # 144 m batches for frustum and distance culling.
 const GRASS_GRIP := 0.52
 const GRAVEL_GRIP := 0.32
 const KERB_GRIP := 0.9
-const CONTACT_EDGES := [-1.31, -0.52, 0.52, 1.31, Route.HALF_WIDTH - 0.18]
+const CONTACT_EDGES := [-1.00, -0.60, 0.60, 1.00, Route.HALF_WIDTH - 0.18]
 const ASPHALT := Color("#4d5159")
 const WHITE := Color("#f8f6e9")
 const RED := Color("#dd2633")
@@ -17,9 +17,9 @@ const GREEN := Color("#078456")
 const GRAVEL := Color("#c7ab82")
 const ARMCO := Color("#929eab")
 
-@export_range(0, 5) var selection := 0
+@export_range(0, 6) var selection := 0
 var high_quality := true
-var terrain: Spielberg
+var terrain: Hillside
 var route: Route
 var line: RacingLine
 var distance := 0.0
@@ -33,8 +33,8 @@ func _ready() -> void:
 	random.seed = 5793
 	var material := _grain(random)
 	var scenery := Scenery.new()
-	if selection == Route.SPIELBERG:
-		terrain = Spielberg.new()
+	if selection in [Route.SPIELBERG, Route.SPA]:
+		terrain = Hillside.new()
 		terrain.build(self, route, material)
 		scenery.terrain = terrain
 	else:
@@ -75,7 +75,7 @@ func check_rail(car: RaceCar, delta: float) -> void:
 	if lateral > limit - RaceCar.RAIL_CLEARANCE:
 		car.slide_along_rail(center, offset.normalized(), limit, delta)
 	car.position.y = route.height(distance)
-	if route.id == Route.SPIELBERG or route.id == 4:
+	if terrain or route.id == 4:
 		var tangent := route.direction(distance)
 		var facing := Vector3(sin(car.heading), 0, -cos(car.heading))
 		car.road_angle = atan(tangent.y * facing.dot(tangent))
@@ -121,7 +121,7 @@ func _road(g, walls, i: int) -> void:
 		var b := route.rail[j].x if s < 0 else route.rail[j].y
 		if route.gravel[i] != 0:
 			var kerb := edge + Route.KERB
-			_strip(g, i, edge * s, (kerb - 0.27) * s, RED if i % 2 else WHITE)
+			_strip(g, i, edge * s, (kerb - 0.27) * s, RED if i % 2 else (Color("#ffcf24") if selection == Route.SPA else WHITE))
 			_strip(g, i, (kerb - 0.27) * s, kerb * s, GREEN)
 			if route.gravel[i] == s:
 				var p := route.at(i, kerb * s)
@@ -179,6 +179,8 @@ func _wall(g, a: Vector3, b: Vector3, i: int) -> void:
 	var color := ARMCO
 	if route.gravel[i] or i < 106 or i > route.count - 45:
 		color = Color(Route.Data.FLAGS[route.id][(i / 4) % 3])
+		if selection == Route.SPA:
+			color = RED if (i / 5) % 2 else Color("#ffd443")
 	if high_quality:
 		var base := color.darkened(0.32)
 		g.quad(a, a + up * 0.19, b + up * 0.19, b, base)

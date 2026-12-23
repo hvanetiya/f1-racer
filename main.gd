@@ -28,6 +28,7 @@ func _ready() -> void:
 		add_child(race)
 		race.setup(circuit.route, car, circuit.line)
 		timing.setup(circuit.route, race)
+		controls.throttle_pressed.connect(_try_launch)
 		timing.restart_requested.connect(_restart)
 		timing.toggle_requested.connect(_pause)
 		timing.menu_requested.connect(exit_requested.emit)
@@ -51,7 +52,6 @@ func _set_paused(value: bool) -> void:
 	timing.show_overlay(value)
 	for voice in sound.get_children():
 		voice.stream_paused = value
-	race.auto_armed = false
 
 
 func _notification(what: int) -> void:
@@ -64,7 +64,14 @@ func _notification(what: int) -> void:
 			_set_paused(true)
 
 
+func _try_launch() -> void:
+	if not paused and circuit is CircuitTrack:
+		race.request_launch()
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
+	if event.pressed and event.keycode in [KEY_W, KEY_UP]:
+		_try_launch()
 	if event.pressed and not event.echo and event.keycode in [KEY_ESCAPE, KEY_P]:
 		_pause()
 
@@ -73,6 +80,7 @@ func _restart() -> void:
 	_set_paused(false)
 	controls.reset()
 	race.reset()
+	sound.reset_grid()
 	circuit.distance = circuit.route.length + race.progress
 	circuit.check_rail(car, 0.0)
 	timing.reset(circuit.distance)
@@ -82,12 +90,17 @@ func _restart() -> void:
 func _physics_process(delta: float) -> void:
 	if paused:
 		return
+	var gas := maxf(controls.get_throttle_input(), float(Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_W)))
 	if circuit is CircuitTrack:
 		if race.finished:
 			_set_paused(true)
 			return
 		if race.countdown > 0.0:
-			race.countdown = maxf(0.0, race.countdown - delta)
+			if race.tick_grid(delta, gas > 0):
+				if race.countdown == 0:
+					sound.go.play()
+				else:
+					sound.light.play()
 			sound.mix(car, delta, false)
 			timing.queue_redraw()
 			return
@@ -96,12 +109,12 @@ func _physics_process(delta: float) -> void:
 		steering -= 1.0
 	if Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D):
 		steering += 1.0
-	var gas := maxf(controls.get_throttle_input(), float(Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_W)))
 	var brake := maxf(controls.get_brake_input(), float(Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S)))
 	var pedals := Vector2(gas, brake)
 	if circuit is CircuitTrack:
 		steering = race.steering(steering, delta)
 		pedals = race.pedals(gas, brake)
+		pedals.x *= race.launch_power()
 	car.set_controls(steering, pedals.x, pedals.y)
 	car.advance(delta)
 	circuit.check_rail(car, delta)
@@ -135,9 +148,9 @@ func _daylight(high: bool, track: int) -> void:
 	viewport.msaa_3d = Viewport.MSAA_2X if high else Viewport.MSAA_DISABLED
 	camera.far = 480.0 if high else 215.0
 	var sun: DirectionalLight3D = $Sun
-	sun.rotation_degrees = Vector3([-39, -54, -45, -31, -38, -29][track], 51, 0)
+	sun.rotation_degrees = Vector3([-39, -54, -45, -31, -38, -29, -24][track], 51, 0)
 	sun.light_energy = 1.34
-	sun.light_color = Color(["fff0d9", "fff4df", "fff1de", "ffdaa7", "fff1db", "ffe6bc"][track])
+	sun.light_color = Color(["fff0d9", "fff4df", "fff1de", "ffdaa7", "fff1db", "ffe6bc", "ffe3be"][track])
 	RenderingServer.directional_shadow_atlas_set_size(2048 if high else 1024, true)
 	sun.directional_shadow_max_distance = 62.0 if high else 23.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if high else DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -160,8 +173,13 @@ func _daylight(high: bool, track: int) -> void:
 	var sky := ShaderMaterial.new()
 	sky.shader = preload("res://sky.gdshader")
 	sky.set_shader_parameter("weather", cloud)
-	sky.set_shader_parameter("hills", [0.075, 0.13, 0.09, 0.055, 0.10, 0.245][track])
-	if track == 3:
+	sky.set_shader_parameter("hills", [0.075, 0.13, 0.09, 0.055, 0.10, 0.245, 0.18][track])
+	if track == 6:
+		sky.set_shader_parameter("horizon", Color("#ffdeb9"))
+		sky.set_shader_parameter("zenith", Color("#285988"))
+		sun.rotation_degrees.y = 153
+		env.fog_light_color = Color("#e4d9c7")
+	elif track == 3:
 		sky.set_shader_parameter("horizon", Color("#ffd5ab"))
 		sky.set_shader_parameter("zenith", Color("#32588e"))
 	env.sky.sky_material = sky

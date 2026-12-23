@@ -1,6 +1,9 @@
 extends Node3D
 
 const Geometry = preload("res://geometry.gd")
+# Half-track to wheel centres. With tyres and hubs the car spans 2.0 m.
+const FRONT_TRACK_HALF := 0.820
+const REAR_TRACK_HALF := 0.780
 const CARBON := Color("#232831")
 const EDGE := Color("#404853")
 const BLACK := Color("#0b0f16")
@@ -24,6 +27,7 @@ var _braking := false
 func build(front: float, rear: float, radius: float, livery := 0) -> void:
 	if not _carbon:
 		_generate(front, rear, radius)
+	chassis.scale.x = 0.94
 	chassis.name = "Chassis"
 	add_child(chassis)
 	_part(_carbon, "Carbon", chassis)
@@ -41,7 +45,7 @@ func build(front: float, rear: float, radius: float, livery := 0) -> void:
 	for s in [-1, 1]:
 		for axle in 2:
 			var wheel := _part(_rubber[axle], "Wheel%d" % wheels.size())
-			wheel.position = Vector3(0.91 * s, radius, -front if axle == 0 else rear)
+			wheel.position = Vector3((FRONT_TRACK_HALF if axle == 0 else REAR_TRACK_HALF) * s, radius, -front if axle == 0 else rear)
 			wheels.append(wheel)
 	animate(0, 0)
 
@@ -108,8 +112,8 @@ func _generate(front: float, rear: float, radius: float) -> void:
 		trim.box(Vector3(x * 0.816, 0.204, 0.14), Vector3(0.018, 0.012, 2.25), Color.WHITE)
 		for z in [-front, rear]:
 			for arm in [-0.36, 0.36]:
-				g.tube(Vector3(0.17*x, 0.47, z+arm), Vector3(0.86*x, 0.42, z), 0.03, 0.021, SATIN)
-				g.tube(Vector3(0.17*x, 0.21, z+arm), Vector3(0.86*x, 0.23, z), 0.034, 0.022, BLACK)
+				g.tube(Vector3(0.17*x, 0.47, z+arm), Vector3(0.80*x, 0.42, z), 0.03, 0.021, SATIN)
+				g.tube(Vector3(0.17*x, 0.21, z+arm), Vector3(0.80*x, 0.23, z), 0.034, 0.022, BLACK)
 			g.tube(Vector3(0.16*x, 0.56, z), Vector3(0.81*x, 0.22, z), 0.024, 0.017, STEEL)
 		trim.tube(Vector3(0.035*x, 0.288, -2.7), Vector3(0.084*x, 0.514, -1.27), 0.012, 0.02, Color.WHITE)
 		g.box(Vector3(0.083*x, 0.186, -2.69), Vector3(0.032, 0.13, 0.146), SATIN)
@@ -118,15 +122,15 @@ func _generate(front: float, rear: float, radius: float) -> void:
 		g.box(Vector3(x * 0.73, 0.797, 2.069), Vector3(0.043, 0.452, 0.51), SATIN, Basis(Vector3.RIGHT, -0.12))
 		lights.box(Vector3(x * 0.73, 0.765, 2.339), Vector3(0.027, 0.235, 0.018), Color.WHITE)
 		trim.box(Vector3(x * 0.73, 1.036, 2.045), Vector3(0.056, 0.033, 0.51), Color.WHITE, Basis(Vector3.RIGHT, -0.12))
-		g.box(Vector3(x * 1.016, 0.176, -2.563), Vector3(0.032, 0.22, 0.587), CARBON)
-		trim.box(Vector3(x * 1.017, 0.287, -2.56), Vector3(0.04, 0.027, 0.58), Color.WHITE)
+		g.box(Vector3(x * 1.042, 0.176, -2.563), Vector3(0.032, 0.22, 0.587), CARBON)
+		trim.box(Vector3(x * 1.042, 0.287, -2.56), Vector3(0.04, 0.027, 0.58), Color.WHITE)
 		for j in 4:
 			g.box(Vector3(x*(0.17+j*0.132), 0.143, 1.96), Vector3(0.018, 0.187, 0.60), EDGE)
 	_wing(g, trim, 0.73, 2.014, 0.705, 0.37, 0.087)
 	_flap(g, trim)
 	_wing(g, trim, 0.685, 1.975, 0.431, 0.243, 0.045)
 	for blade in 4:
-		_wing(g, trim, 1.015, -2.755 + 0.135 * blade, 0.105 + 0.038 * blade, 0.204, 0.028)
+		_wing(g, trim, 1.042, -2.755 + 0.135 * blade, 0.105 + 0.038 * blade, 0.204, 0.028)
 	g.box(Vector3(0, 0.94, 2.13), Vector3(0.076, 0.073, 0.24), EDGE)
 	g.box(Vector3(0, 0.173, 1.88), Vector3(1.28, 0.052, 0.76), SATIN, Basis(Vector3.RIGHT, -0.16))
 	g.tube(Vector3(0, 0.46, 1.65), Vector3(0, 0.48, 2.16), 0.101, 0.084, STEEL, 16)
@@ -307,7 +311,7 @@ func _contact_patch(front: float, rear: float) -> PlaneMesh:
 			var p := (Vector2(x+0.5, y+0.5) / Vector2(64, 128) - Vector2(0.5, 0.5)) * size
 			var z := p.y - 0.14
 			var body := (p / Vector2(1.41, 3.26)).length()
-			var wheel := Vector2(absf(p.x) - 0.91, z + front if z < 0 else z - rear)
+			var wheel := Vector2(absf(p.x) - (FRONT_TRACK_HALF if z < 0 else REAR_TRACK_HALF), z + front if z < 0 else z - rear)
 			var contact := (wheel / Vector2(0.43, 0.60)).length()
 			var shade := 0.80 * (1.0 - smoothstep(0.36, 1.0, body))
 			shade = maxf(shade, 0.97 * (1.0 - smoothstep(0.24, 1.0, contact)))

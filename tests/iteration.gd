@@ -38,8 +38,8 @@ func _run() -> void:
 	for selection in app.setup.Data.NAMES.size():
 		app.setup._select(selection)
 		app.setup._preset(selection % 2)
-		var assist: int = [2, 0, 1, 0, 2, 2][selection]
-		var visible: bool = selection in [0, 1, 4, 5]
+		var assist: int = [2, 0, 1, 0, 2, 2, 2][selection]
+		var visible: bool = selection in [0, 1, 4, 5, 6]
 		_tap(app.setup.aids_button.get_global_rect().get_center())
 		_check(app.aids.visible, "Driving aids screen")
 		_tap(app.aids.buttons[0][assist].get_global_rect().get_center())
@@ -59,6 +59,14 @@ func _run() -> void:
 			_check(absf(route.locate(route.center[i], i * route.step) - i) < 0.01, "Wrong circuit branch")
 		_check(absf(length - route.length) < 0.01, "Length mismatch")
 		_check(game.race.rank == 3 and game.race.rivals.size() == 5, "Grid")
+		if selection == 0:
+			_test_grid(game)
+		if selection == Race.Route.SPA:
+			_check(length > 7003.99 and length < 7004.01, "Spa distance")
+			_check(absf(route.height(901) + 41) < 0.05, "Eau Rouge compression")
+			_check(route.height(1175) - route.height(901) > 38, "Raidillon climb")
+			_check(absf(route.height(2230) - 61.2) < 0.05, "Kemmel summit")
+			_check(absf(route.height(-1) - route.height(1)) < 0.05, "Spa seam")
 		_tap(game.timing.pause_button.get_global_rect().get_center())
 		_check(game.paused, "Pause")
 		_tap(game.timing.aids_button.get_global_rect().get_center())
@@ -113,6 +121,52 @@ func _run() -> void:
 		await process_frame
 	print("Iteration smoke test ", "FAILED" if failed else "passed")
 	quit(1 if failed else 0)
+
+
+func _test_grid(game) -> void:
+	var race: Race = game.race
+	for wheel in race.player.model.wheels:
+		var outer: float = absf(wheel.position.x) + wheel.get_aabb().end.x
+		_check(outer <= 1.001 and outer >= 0.98, "Wheel width")
+	var gas := Vector2(960, 500)
+	_tap(Vector2(300, 500))
+	_check(not race.jumped, "Brake on grid")
+	game._set_paused(true)
+	game._physics_process(DT)
+	_check(race.countdown == Race.START_TIME, "Pause on grid")
+	game._set_paused(false)
+	var transitions := 0
+	for i in 270:
+		var previous := race.lights
+		game._physics_process(DT)
+		if race.lights != previous:
+			transitions += 1
+			_check(game.sound.light.playing if race.lights else game.sound.go.playing, "Start cue")
+		if race.countdown == 0:
+			break
+	_check(transitions == 6 and race.lights == 0 and not race.jumped, "Five lights and lights out")
+	game.controls._update_touch(1, gas, true)
+	for i in 30:
+		game._physics_process(DT)
+	var clean := race.player.velocity.length()
+	_check(clean > 1.0 and not race.jumped, "Clean start")
+	game._restart()
+	_tap(gas)
+	_check(race.jumped, "Early throttle tap")
+	game.controls._update_touch(1, gas, true)
+	for i in 270:
+		game._physics_process(DT)
+		if race.countdown == 0:
+			break
+	_check(race.player.velocity == Vector2.ZERO, "Grid lock")
+	for i in 30:
+		game._physics_process(DT)
+	_check(race.player.velocity.length() < clean * 0.6, "Launch penalty")
+	for i in 70:
+		game._physics_process(DT)
+	_check(race.launch_power() == 1, "Penalty expires")
+	game._restart()
+	_check(not race.jumped and race.lights == 0 and not game.sound.go.playing, "Reset start")
 
 
 func _test_line(race: Race) -> void:

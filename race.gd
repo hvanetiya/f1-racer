@@ -6,8 +6,9 @@ const RacingLine = preload("res://racing_line.gd")
 const RacingGuide = preload("res://racing_guide.gd")
 const GRID_SIZE := 6
 const START_TIME := 4.2
+const LAUNCH_PENALTY := 1.6 # Seconds for full throttle to return after a jump start.
 const GAP := 5.65
-const WIDTH := 2.58
+const WIDTH := 2.35
 
 class Rival:
 	var visual: Formula
@@ -36,6 +37,8 @@ var rivals: Array[Rival] = []
 var laps := 3
 var difficulty := 1
 var countdown := START_TIME
+var jumped := false
+var lights := 0
 var rank := 3
 var finished := false
 var seconds := 0.0
@@ -136,12 +139,35 @@ func pedals(gas: float, brake: float) -> Vector2:
 	return Vector2(gas if assisted_brake == 0.0 else 0.0, assisted_brake)
 
 
+func request_launch() -> void:
+	if countdown > 0:
+		jumped = true
+
+
+# Return true once per change so the light sounds and HUD share a clock.
+func tick_grid(dt: float, throttle: bool) -> bool:
+	if throttle:
+		request_launch()
+	var previous := lights
+	countdown = maxf(0, countdown - dt)
+	lights = clampi(1 + floori((START_TIME - countdown - 0.4) / 0.68), 0, 5) if countdown > 0 else 0
+	return previous != lights
+
+
+func launch_power() -> float:
+	if not jumped:
+		return 1.0
+	return lerpf(0.20, 1.0, smoothstep(0.65, LAUNCH_PENALTY, seconds))
+
+
 func reset() -> void:
 	auto_armed = false
 	assisted_brake = 0.0
 	_pass_time = 0.0
 	_lane_hold = 0.0
 	countdown = START_TIME
+	jumped = false
+	lights = 0
 	seconds = 0.0
 	finished = false
 	progress = -24.0
@@ -282,7 +308,7 @@ func _contacts(ai: Rival, side: Vector3) -> void:
 	var ds := gap(progress, ai.progress)
 	var dx := ai.lane - _lane
 	if absf(ds) < GAP and absf(dx) < WIDTH:
-		if absf(ds) > 3.5 and absf(dx) < 2.15:
+		if absf(ds) > 3.5 and absf(dx) < 1.98:
 			if ds > 0:
 				player.impact = maxf(player.impact, player.velocity.length() - ai.speed)
 				player.velocity = player.velocity.limit_length(ai.speed * 0.95)

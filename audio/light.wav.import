@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://b2wmfutq773rt"
-path="res://.godot/imported/tyres.wav-a63844852c5e92a6a00ddc142f990a15.sample"
+uid="uid://booydxgijt1mw"
+path="res://.godot/imported/light.wav-3c5bf19777904f5a15c2900d89438b11.sample"
 
 [deps]
 
-source_file="res://audio/tyres.wav"
-dest_files=["res://.godot/imported/tyres.wav-a63844852c5e92a6a00ddc142f990a15.sample"]
+source_file="res://audio/light.wav"
+dest_files=["res://.godot/imported/light.wav-3c5bf19777904f5a15c2900d89438b11.sample"]
 
 [params]
 

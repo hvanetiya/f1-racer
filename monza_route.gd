@@ -7,6 +7,24 @@ const KERB := 1.15
 const LINE := Vector2(0, 300)
 const CELL := 48.0
 const SPIELBERG := 5
+const SPA := 6
+# Spa in race direction. La Source, the Eau Rouge compression, Raidillon,
+# Kemmel, Les Combes, Bruxelles, Pouhon, Stavelot and the Bus Stop.
+const SPA_PROFILE := [
+	Vector3(0, 0, 0), Vector3(180, 0, 0), Vector3(260, -1, -0.03),
+	Vector3(430, -12, -0.085), Vector3(750, -36, -0.057),
+	Vector3(855, -40, -0.03), Vector3(901, -41, 0),
+	Vector3(974, -33, 0.164), Vector3(1097, -12, 0.17),
+	Vector3(1175, -2, 0.055), Vector3(1330, 6, 0.061),
+	Vector3(1900, 45, 0.062), Vector3(2230, 61.2, 0),
+	Vector3(2370, 59, -0.016), Vector3(2510, 56, -0.039),
+	Vector3(2910, 28, -0.057), Vector3(3190, 16, -0.028),
+	Vector3(3590, -6, -0.04), Vector3(3970, -16, -0.015),
+	Vector3(4360, -23, -0.024), Vector3(4790, -35, -0.01),
+	Vector3(4970, -36, 0), Vector3(5440, -26, 0.036),
+	Vector3(5960, -9, 0.015), Vector3(6310, -6, 0.018),
+	Vector3(6600, 1, 0), Vector3(6820, 0, 0), Vector3(7004, 0, 0)
+]
 # Approximate distance, altitude above grid, gradient. Hermite interpolation
 # keeps the road tangent continuous through the crests and across the line.
 const PROFILE := [
@@ -186,11 +204,12 @@ func height(metres: float) -> float:
 
 
 func _elevation(metres: float) -> float:
-	if id == SPIELBERG:
-		for i in range(1, PROFILE.size()):
-			var b: Vector3 = PROFILE[i]
+	if id == SPIELBERG or id == SPA:
+		var profile := SPA_PROFILE if id == SPA else PROFILE
+		for i in range(1, profile.size()):
+			var b: Vector3 = profile[i]
 			if metres <= b.x:
-				var a: Vector3 = PROFILE[i - 1]
+				var a: Vector3 = profile[i - 1]
 				var span := b.x - a.x
 				var t := (metres - a.x) / span
 				return lerpf(a.y, b.y, smoothstep(0, 1, t)) + span * t * (1 - t) * ((1 - t) * a.z - t * b.z)

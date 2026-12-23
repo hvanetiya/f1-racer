@@ -1,6 +1,8 @@
 extends Control
 class_name RaceControls
 
+signal throttle_pressed
+
 var active_touches: Dictionary = {}
 var tilt := preload("res://tilt.gd").new()
 
@@ -54,4 +56,9 @@ func _update_touch(index: int, point: Vector2, held: bool) -> void:
 	var offset := point.x - size.x * 0.5
 	if active_touches.has(index) and absf(offset) < RaceCar.TOUCH_MARGIN:
 		return
-	active_touches[index] = "brake" if offset < 0.0 else "throttle"
+	var pedal := "brake" if offset < 0.0 else "throttle"
+	var pressed_gas: bool = pedal == "throttle" and active_touches.get(index, "") != "throttle"
+	active_touches[index] = pedal
+	# Catch even a tap that starts and ends between two physics ticks.
+	if pressed_gas:
+		throttle_pressed.emit()
