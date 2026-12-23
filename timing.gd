@@ -15,6 +15,7 @@ const MAP_SCALE := 0.04
 var elapsed := 0.0
 var best := 0.0
 var lap := 0
+var last_lap := 0.0
 var _previous := 0.0
 var _checkpoint := 0
 var _route: Route
@@ -56,6 +57,7 @@ func _touch_restart(event: InputEvent) -> void:
 
 
 func reset(distance: float) -> void:
+	last_lap = 0.0
 	lap = 0
 	elapsed = 0.0
 	_previous = distance
@@ -77,6 +79,8 @@ func advance(distance: float, delta: float) -> void:
 		var remainder := delta * distance / (Route.LENGTH - _previous + distance)
 		if lap == 0 or _checkpoint == Route.CORNERS.size():
 			var finished := roundi((elapsed - remainder) * 1000.0) / 1000.0
+			if lap > 0:
+				last_lap = finished
 			if lap > 0 and (best == 0.0 or finished < best):
 				best = finished
 				var save := ConfigFile.new()
@@ -111,6 +115,9 @@ func _draw() -> void:
 	if not _route:
 		return
 	draw_style_box(_background, Rect2(24, 24, 270, 120))
+	if last_lap > 0.0 and elapsed < 5.0:
+		draw_style_box(_background, Rect2(24, 151, 270, 38))
+		_text(Vector2(42, 176), "LAST LAP     " + _time(last_lap), 17, ACCENT if last_lap == best else Color.WHITE)
 	draw_polyline(_map, MUTED, 2.2, true)
 	var sample := roundi(_previous / Route.STEP) % Route.COUNT
 	var marker := MAP_ORIGIN + _route.center[sample] * MAP_SCALE

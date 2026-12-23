@@ -90,6 +90,14 @@ func _road(g, walls, i: int) -> void:
 					g.quad(p, u, v, q, GRAVEL)
 				else:
 					g.quad(u, p, q, v, GRAVEL)
+		if i % 4 == 0 and (route.gravel[i] or i < 100):
+			var p := route.at(i, a * s, 1.05)
+			var q := route.at(i + 4, route.rail[(i + 4) % Route.COUNT][0 if s < 0 else 1] * s, 1.05)
+			# Catch fence posts and cables.
+			walls.box(p + Vector3.UP * 1.1, Vector3(0.085, 2.2, 0.085), ARMCO)
+			for h in [1.0, 2.1]:
+				var mid: Vector3 = (p + q) * 0.5 + Vector3.UP * h
+				walls.box(mid, Vector3(0.04, 0.04, p.distance_to(q)), ARMCO, Basis.looking_at(q - p))
 		var start := route.at(i, a * s, -0.05)
 		var end := route.at(j, b * s, -0.05)
 		if s < 0:

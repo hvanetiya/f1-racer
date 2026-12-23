@@ -80,6 +80,16 @@ func woodland(parent: Node3D, route: Route, first: int, last: int, rng: RandomNu
 func landmarks(parent: Node3D, route: Route) -> void:
 	_finish(parent)
 	_pits(parent)
+	# The old banked oval crosses the approach to Ascari.
+	var bridge := Geometry.new()
+	var index := roundi(3594.0 / Route.STEP)
+	var bridge_axes := route.axes(index)
+	var foot := route.at(index)
+	for side in [-1, 1]:
+		bridge.box(foot + bridge_axes.x * (side * 14) + Vector3.UP * 3.2, Vector3(1.3, 6.5, 8), SILVER, bridge_axes)
+	bridge.box(foot + Vector3.UP * 6.6, Vector3(56, 1.4, 8.5), SILVER, bridge_axes)
+	bridge.box(foot + Vector3.UP * 7.7, Vector3(56, 1.0, 8.5), DARK, bridge_axes)
+	bridge.bake(parent, "SerraglioBridge")
 	for stand in STANDS:
 		var i := roundi(stand[0] / Route.STEP)
 		var s: int = stand[1]
@@ -87,7 +97,7 @@ func landmarks(parent: Node3D, route: Route) -> void:
 		_grandstand(parent, route.at(i, s * (offset + 6)), route.axes(i), s)
 	for zone in BRAKING:
 		var signs := Geometry.new()
-		for distance in [150, 100, 50]:
+		for distance in [200, 150, 100, 50]:
 			var i := roundi((zone[0] - distance) / Route.STEP)
 			var axes := route.axes(i)
 			var base := route.at(i, zone[1] * 13.2, 1.85)
@@ -106,7 +116,7 @@ func _label(parent: Node3D, text: String, pos: Vector3, axes: Basis, color: Colo
 	label.modulate = color
 	label.outline_size = 0
 	label.double_sided = false
-	label.visibility_range_end = 145
+	label.visibility_range_end = 205
 	parent.add_child(label)
 
 

@@ -19,6 +19,8 @@ const CORNERS := [
 	[5040, 5520, -1],
 ]
 
+var title := "Monza"
+var key_name := "monza"
 var center := PackedVector2Array()
 var right := PackedVector2Array()
 var rail := PackedVector2Array() # Left and right offsets, both positive.
@@ -119,6 +121,16 @@ func _set_runoff(metres: float) -> void:
 			offsets.y += width
 	rail.append(offsets)
 	gravel.append(side)
+
+
+func point(metres: float, offset := 0.0) -> Vector3:
+	var sample := wrapf(metres, 0, LENGTH) / STEP
+	var i := floori(sample)
+	return at(i, offset).lerp(at(i + 1, offset), sample - i)
+
+
+func direction(metres: float) -> Vector3:
+	return (point(metres + 1.5) - point(metres - 1.5)).normalized()
 
 
 func at(i: int, offset := 0.0, height := 0.0) -> Vector3:
