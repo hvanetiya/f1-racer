@@ -62,8 +62,12 @@ func _gui_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
-		_tilt_valid = false
-		active_touches.clear()
+		reset()
+
+
+func reset() -> void:
+	_tilt_valid = false
+	active_touches.clear()
 
 
 func _update_touch(index: int, point: Vector2, held: bool) -> void:

@@ -52,13 +52,17 @@ func tube(a: Vector3, b: Vector3, r1: float, r2: float, color: Color, sides := 8
 		last = next
 
 
-func bake(parent: Node3D, title: String, material := StandardMaterial3D.new()) -> MeshInstance3D:
+func mesh(material := StandardMaterial3D.new()) -> ArrayMesh:
 	material.vertex_color_use_as_albedo = true
 	material.vertex_color_is_srgb = true
 	surface.set_material(material)
+	return surface.commit()
+
+
+func bake(parent: Node3D, title: String, material := StandardMaterial3D.new()) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.name = title
-	part.mesh = surface.commit()
+	part.mesh = mesh(material)
 	if title == "GrassAndAsphalt" or title == "Horizon":
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(part)

@@ -44,6 +44,7 @@ var _angle := 0.0
 var _spin := 0.0
 
 var velocity := Vector2.ZERO
+var surface_grip := 1.0
 var steering_input := 0.0
 var throttle_input := 0.0
 var brake_input := 0.0
@@ -62,6 +63,24 @@ func _ready() -> void:
 	_previous_position = position
 	add_child(model)
 	model.build(FRONT_ARM, REAR_ARM, WHEEL_RADIUS)
+
+
+func reset_to(start: Vector3) -> void:
+	position = start
+	_previous_position = start
+	velocity = Vector2.ZERO
+	heading = 0.0
+	_previous_heading = 0.0
+	_yaw_rate = 0.0
+	_load_shift = 0.0
+	_steer = 0.0
+	_angle = 0.0
+	_previous_angle = 0.0
+	_spin = 0.0
+	_previous_spin = 0.0
+	surface_grip = 1.0
+	set_controls(0, 0, 0)
+	present(1.0)
 
 
 func set_controls(steering: float, throttle: float, brake: float) -> void:
@@ -114,14 +133,14 @@ func _integrate(dt: float) -> void:
 	# Each axle sees a different sideways speed as the body rotates.
 	var front_velocity := Vector2(speed, drift + FRONT_ARM * _yaw_rate)
 	var rear_slip := drift - REAR_ARM * _yaw_rate
-	var grip := GRIP + DOWNFORCE * speed_sq
+	var grip := (GRIP + DOWNFORCE * speed_sq) * surface_grip
 	var front_limit := grip * (REAR_ARM / (FRONT_ARM + REAR_ARM) + _load_shift)
 	var rear_limit := grip - front_limit
 	var braking := minf(BRAKING * brake_input, absf(speed) / dt) * signf(speed)
 	var drive := DRIVE * throttle_input if brake_input == 0.0 else 0.0
 
 	# Limit the combined demand so heavy braking still leaves steering authority.
-	var stiffness := CORNER_STIFFNESS / maxf(absf(speed), SLIP_SPEED_FLOOR)
+	var stiffness := CORNER_STIFFNESS * surface_grip / maxf(absf(speed), SLIP_SPEED_FLOOR)
 	var front_x := -braking * BRAKE_BIAS
 	var front_y := -front_velocity.dot(wheel_side) * stiffness
 	var front := (wheel * front_x + wheel_side * front_y).limit_length(front_limit)

@@ -2,9 +2,12 @@ extends Node3D
 
 const RaceCar = preload("res://car.gd")
 const RaceControls = preload("res://controls.gd")
+const Monza = preload("res://monza.gd")
 
 @onready var car: RaceCar = $Car
-@onready var oval := $Oval
+@onready var circuit := $Circuit
+@onready var timing := $HUD/Timing
+@onready var start := car.position
 @onready var camera: Camera3D = $ChaseCamera
 @onready var controls: RaceControls = $HUD/Controls
 
@@ -13,6 +16,18 @@ var _camera_yaw := 0.0
 
 func _ready() -> void:
 	camera.fov = RaceCar.CAMERA_FOV
+	if circuit is Monza:
+		timing.setup(circuit.route)
+		timing.restart_requested.connect(_restart)
+	_process(0.0)
+
+
+func _restart() -> void:
+	controls.reset()
+	car.reset_to(start)
+	_camera_yaw = 0.0
+	circuit.check_rail(car, 0.0)
+	timing.reset(circuit.distance)
 	_process(0.0)
 
 
@@ -29,7 +44,9 @@ func _physics_process(delta: float) -> void:
 		maxf(controls.get_brake_input(), float(Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S)))
 	)
 	car.advance(delta)
-	oval.check_rail(car, delta)
+	circuit.check_rail(car, delta)
+	if circuit is Monza:
+		timing.advance(circuit.distance, delta)
 
 
 func _process(delta: float) -> void:

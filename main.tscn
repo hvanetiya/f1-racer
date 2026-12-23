@@ -1,9 +1,10 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://car.tscn" id="2_car"]
-[ext_resource type="Script" path="res://track.gd" id="3_track"]
+[ext_resource type="Script" path="res://monza.gd" id="3_track"]
 [ext_resource type="Script" path="res://controls.gd" id="4_input"]
+[ext_resource type="Script" path="res://timing.gd" id="5_timing"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial"]
 sky_top_color = Color(0.12, 0.45, 0.8, 1)
@@ -27,7 +28,7 @@ fog_light_color = Color(0.78, 0.89, 1, 1)
 fog_density = 0.002
 fog_sky_affect = 0.0
 
-[node name="TestTrack" type="Node3D"]
+[node name="Monza" type="Node3D"]
 script = ExtResource("1_main")
 
 [node name="Daylight" type="WorldEnvironment" parent="."]
@@ -42,11 +43,11 @@ directional_shadow_mode = 0
 directional_shadow_max_distance = 32.0
 shadow_bias = 0.045
 
-[node name="Oval" type="Node3D" parent="."]
+[node name="Circuit" type="Node3D" parent="."]
 script = ExtResource("3_track")
 
 [node name="Car" parent="." instance=ExtResource("2_car")]
-position = Vector3(21.24, 0, 0)
+position = Vector3(0, 0, 18)
 
 [node name="ChaseCamera" type="Camera3D" parent="."]
 current = true
@@ -63,3 +64,26 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("4_input")
+
+[node name="Timing" type="Control" parent="HUD"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("5_timing")
+
+[node name="Restart" type="Button" parent="HUD/Timing"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -174.0
+offset_top = 24.0
+offset_right = -24.0
+offset_bottom = 82.0
+grow_horizontal = 0
+focus_mode = 0
+theme_override_font_sizes/font_size = 18
+text = "RESTART"

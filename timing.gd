@@ -1,0 +1,125 @@
+extends Control
+
+signal restart_requested
+
+const Route = preload("res://monza_route.gd")
+const SAVE_PATH := "user://monza.cfg"
+const PANEL := Color("#101823e8")
+const MUTED := Color("#c2ccd5")
+const ACCENT := Color("#ffca3e")
+const MAP_ORIGIN := Vector2(48, 110)
+const MAP_SCALE := 0.04
+
+@onready var restart: Button = $Restart
+
+var elapsed := 0.0
+var best := 0.0
+var lap := 0
+var _previous := 0.0
+var _checkpoint := 0
+var _route: Route
+var _map := PackedVector2Array()
+var _restart_finger := -1
+var _background := _panel(PANEL)
+
+
+func setup(route: Route) -> void:
+	_route = route
+	for i in range(0, Route.COUNT, 5):
+		_map.append(MAP_ORIGIN + route.center[i] * MAP_SCALE)
+	_map.append(_map[0])
+	var save := ConfigFile.new()
+	if save.load(SAVE_PATH) == OK:
+		best = save.get_value("monza", "best_ms", 0) / 1000.0
+	restart.add_theme_stylebox_override("normal", _panel(PANEL))
+	restart.add_theme_stylebox_override("hover", _panel(Color("#27374a")))
+	restart.add_theme_stylebox_override("pressed", _panel(Color("#46536a")))
+	restart.pressed.connect(_request_restart)
+	restart.gui_input.connect(_touch_restart)
+	reset(Route.LENGTH - 18.0)
+
+
+func _request_restart() -> void:
+	restart_requested.emit()
+
+
+# The project uses native multitouch with mouse emulation disabled.
+func _touch_restart(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed and not event.canceled:
+			_restart_finger = event.index
+		elif event.index == _restart_finger:
+			_restart_finger = -1
+			if not event.canceled and Rect2(Vector2.ZERO, restart.size).has_point(event.position):
+				_request_restart()
+		restart.accept_event()
+
+
+func reset(distance: float) -> void:
+	lap = 0
+	elapsed = 0.0
+	_previous = distance
+	_checkpoint = 0
+	_restart_finger = -1
+	queue_redraw()
+
+
+func advance(distance: float, delta: float) -> void:
+	if lap > 0:
+		elapsed += delta
+	# The longest possible step is well below the gap between successive gates.
+	if _checkpoint < Route.CORNERS.size() and lap > 0:
+		var gate: float = Route.CORNERS[_checkpoint][0]
+		if _previous < gate and distance >= gate and distance - _previous < 20.0:
+			_checkpoint += 1
+	if _previous > Route.LENGTH - 20.0 and distance < 20.0:
+		# Split the tick at the line so time isn't rounded to a whole frame.
+		var remainder := delta * distance / (Route.LENGTH - _previous + distance)
+		if lap == 0 or _checkpoint == Route.CORNERS.size():
+			var finished := roundi((elapsed - remainder) * 1000.0) / 1000.0
+			if lap > 0 and (best == 0.0 or finished < best):
+				best = finished
+				var save := ConfigFile.new()
+				save.set_value("monza", "best_ms", roundi(best * 1000.0))
+				if save.save(SAVE_PATH) != OK:
+					push_warning("Could not save Monza best lap.")
+			lap += 1
+			elapsed = remainder
+			_checkpoint = 0
+	if lap > 0 or distance != _previous:
+		queue_redraw()
+	_previous = distance
+
+
+func _panel(color: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(9)
+	return box
+
+
+func _time(seconds: float) -> String:
+	var ms := roundi(seconds * 1000.0)
+	return "%d:%02d.%03d" % [ms / 60000, (ms / 1000) % 60, ms % 1000]
+
+
+func _text(pos: Vector2, value: String, font_size: int, color: Color) -> void:
+	draw_string(ThemeDB.fallback_font, pos, value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+
+
+func _draw() -> void:
+	if not _route:
+		return
+	draw_style_box(_background, Rect2(24, 24, 270, 120))
+	draw_polyline(_map, MUTED, 2.2, true)
+	var sample := roundi(_previous / Route.STEP) % Route.COUNT
+	var marker := MAP_ORIGIN + _route.center[sample] * MAP_SCALE
+	draw_circle(marker, 6, Color("#101823"))
+	draw_circle(marker, 4.5, ACCENT)
+	draw_line(Vector2(118, 40), Vector2(118, 128), Color("#ffffff36"))
+	for i in 3:
+		draw_rect(Rect2(135 + i * 7, 42, 7, 13), [Color("#16ba7b"), Color.WHITE, Color("#ed4052")][i])
+	_text(Vector2(164, 55), "MONZA", 16, Color.WHITE)
+	_text(Vector2(135, 79), "LAP %02d" % maxi(lap, 1), 13, ACCENT)
+	_text(Vector2(134, 104), _time(elapsed), 25, Color.WHITE)
+	_text(Vector2(135, 128), "BEST   " + (_time(best) if best > 0 else "—"), 15, MUTED)
