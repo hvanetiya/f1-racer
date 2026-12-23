@@ -19,6 +19,9 @@ const CORNERS := [
 	[5040, 5520, -1],
 ]
 
+var length := LENGTH
+var step := STEP
+var count := COUNT
 var title := "Monza"
 var key_name := "monza"
 var center := PackedVector2Array()
@@ -74,10 +77,10 @@ func _init() -> void:
 	_to(Vector2(80, 780), Vector2(0, 688), Vector2(0, 581))
 	_to(Vector2(0, 500), Vector2(0, 400), Vector2(0, 300))
 
-	var length := _path.get_baked_length()
+	var baked := _path.get_baked_length()
 	var perimeter := 0.0
 	for i in COUNT:
-		var p := _path.sample_baked(length * i / COUNT) - LINE
+		var p := _path.sample_baked(baked * i / COUNT) - LINE
 		if i > 0:
 			perimeter += p.distance_to(center[-1])
 		center.append(p)

@@ -12,6 +12,8 @@ const MAP_SCALE := 0.04
 
 @onready var restart: Button = $Restart
 
+const Race = preload("res://race.gd")
+var race: Race
 var elapsed := 0.0
 var best := 0.0
 var lap := 0
@@ -24,7 +26,8 @@ var _restart_finger := -1
 var _background := _panel(PANEL)
 
 
-func setup(route: Route) -> void:
+func setup(route: Route, event: Race) -> void:
+	race = event
 	_route = route
 	for i in range(0, Route.COUNT, 5):
 		_map.append(MAP_ORIGIN + route.center[i] * MAP_SCALE)
@@ -90,7 +93,7 @@ func advance(distance: float, delta: float) -> void:
 			lap += 1
 			elapsed = remainder
 			_checkpoint = 0
-	if lap > 0 or distance != _previous:
+	if lap > 0 or distance != _previous or race.seconds < 1.0:
 		queue_redraw()
 	_previous = distance
 
@@ -114,6 +117,18 @@ func _text(pos: Vector2, value: String, font_size: int, color: Color) -> void:
 func _draw() -> void:
 	if not _route:
 		return
+	var mid := size.x * 0.5
+	if race.countdown > 0:
+		draw_style_box(_background, Rect2(mid - 145, 32, 290, 62))
+		for i in 5:
+			var on := Race.START_TIME - race.countdown > 0.4 + i * 0.68
+			draw_circle(Vector2(mid + (i - 2) * 53, 63), 18, Color("#ff303c") if on else Color("#49505d"))
+	elif race.seconds < 0.9:
+		_text(Vector2(mid - 34, 79), "GO", 42, ACCENT)
+	if race.finished:
+		draw_style_box(_background, Rect2(mid - 190, 170, 380, 112))
+		_text(Vector2(mid - 150, 218), "FINISH    P%d / %d" % [race.rank, Race.GRID_SIZE], 32, Color.WHITE)
+		_text(Vector2(mid - 150, 255), "TIME    " + _time(race.seconds), 21, ACCENT)
 	draw_style_box(_background, Rect2(24, 24, 270, 120))
 	if last_lap > 0.0 and elapsed < 5.0:
 		draw_style_box(_background, Rect2(24, 151, 270, 38))
@@ -127,6 +142,6 @@ func _draw() -> void:
 	for i in 3:
 		draw_rect(Rect2(135 + i * 7, 42, 7, 13), [Color("#16ba7b"), Color.WHITE, Color("#ed4052")][i])
 	_text(Vector2(164, 55), "MONZA", 16, Color.WHITE)
-	_text(Vector2(135, 79), "LAP %02d" % maxi(lap, 1), 13, ACCENT)
+	_text(Vector2(135, 79), "LAP %d/%d     P%d/%d" % [clampi(lap, 1, race.laps), race.laps, race.rank, Race.GRID_SIZE], 13, ACCENT)
 	_text(Vector2(134, 104), _time(elapsed), 25, Color.WHITE)
 	_text(Vector2(135, 128), "BEST   " + (_time(best) if best > 0 else "—"), 15, MUTED)

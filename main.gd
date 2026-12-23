@@ -7,10 +7,10 @@ const Monza = preload("res://monza.gd")
 @onready var car: RaceCar = $Car
 @onready var circuit := $Circuit
 @onready var timing := $HUD/Timing
-@onready var start := car.position
 @onready var camera: Camera3D = $ChaseCamera
 @onready var controls: RaceControls = $HUD/Controls
 
+var race := preload("res://race.gd").new()
 var _camera_yaw := 0.0
 var _pullback := 0.0
 
@@ -18,14 +18,19 @@ var _pullback := 0.0
 func _ready() -> void:
 	camera.fov = RaceCar.CAMERA_FOV
 	if circuit is Monza:
-		timing.setup(circuit.route)
+		add_child(race)
+		race.setup(circuit.route, car)
+		timing.setup(circuit.route, race)
 		timing.restart_requested.connect(_restart)
-	_process(0.0)
+		_restart()
+	else:
+		race.free()
+		_process(0.0)
 
 
 func _restart() -> void:
 	controls.reset()
-	car.reset_to(start)
+	race.reset()
 	_camera_yaw = 0.0
 	_pullback = 0.0
 	circuit.check_rail(car, 0.0)
@@ -34,6 +39,13 @@ func _restart() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if circuit is Monza:
+		if race.finished:
+			return
+		if race.countdown > 0.0:
+			race.countdown = maxf(0.0, race.countdown - delta)
+			timing.queue_redraw()
+			return
 	var steering := controls.get_steering_input(delta)
 	if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
 		steering -= 1.0
@@ -49,10 +61,16 @@ func _physics_process(delta: float) -> void:
 	circuit.check_rail(car, delta)
 	if circuit is Monza:
 		timing.advance(circuit.distance, delta)
+		race.update(circuit.distance, delta, timing.lap > race.laps)
 
 
 func _process(delta: float) -> void:
-	car.present(Engine.get_physics_interpolation_fraction())
+	var alpha := Engine.get_physics_interpolation_fraction()
+	if circuit is Monza:
+		if race.finished:
+			alpha = 1.0
+		race.present(alpha)
+	car.present(alpha)
 	var blend := 1.0 - exp(-RaceCar.CAMERA_RESPONSE * delta)
 	_camera_yaw = lerp_angle(_camera_yaw, car.model.rotation.y, blend)
 	var behind := Vector3.BACK.rotated(Vector3.UP, _camera_yaw)

@@ -50,6 +50,8 @@ var _angle := 0.0
 var _spin := 0.0
 
 var velocity := Vector2.ZERO
+var draft := 0.0
+var impact := 0.0
 var surface_grip := 1.0
 var gear := 1
 var rpm := IDLE
@@ -90,6 +92,8 @@ func reset_to(start: Vector3) -> void:
 	_previous_angle = 0.0
 	_spin = 0.0
 	_previous_spin = 0.0
+	draft = 0.0
+	impact = 0.0
 	surface_grip = 1.0
 	gear = 1
 	rpm = IDLE
@@ -112,6 +116,7 @@ func advance(delta: float) -> void:
 	_previous_heading = heading
 	_previous_angle = _angle
 	_previous_spin = _spin
+	impact = 0.0
 	for step in SUBSTEPS:
 		_integrate(delta / SUBSTEPS)
 
@@ -126,6 +131,7 @@ func present(alpha: float) -> void:
 func slide_along_rail(center: Vector2, normal: Vector2, offset: float, delta: float) -> void:
 	var limit := center + normal * (offset - RAIL_CLEARANCE)
 	position = Vector3(limit.x, 0, limit.y)
+	impact = maxf(impact, velocity.dot(normal))
 	velocity -= normal * maxf(0.0, velocity.dot(normal))
 	var forward := Vector2(sin(heading), -cos(heading))
 	if forward.dot(normal) > 0.0:
@@ -206,6 +212,6 @@ func _integrate(dt: float) -> void:
 	# Keep momentum in world space, even when the nose changes direction.
 	velocity += (forward * acceleration + side * (front.y + rear.y)) * dt
 	var rolling := ROLLING_DRAG + 7.0 * (1.0 - surface_grip)
-	velocity = velocity.move_toward(Vector2.ZERO, (rolling + AIR_DRAG * speed_sq) * dt)
+	velocity = velocity.move_toward(Vector2.ZERO, (rolling + AIR_DRAG * speed_sq * (1.0 - 0.24 * draft)) * dt)
 	position += Vector3(velocity.x, 0, velocity.y) * dt
 	_spin -= speed * dt / WHEEL_RADIUS
