@@ -35,8 +35,8 @@ func _ready() -> void:
 	distance = route.length - 24
 	var scenery := Scenery.new()
 	scenery.high_quality = high_quality
-	if selection == Route.CITY:
-		preload("res://volt_city.gd").new().build(self, route, high_quality)
+	if selection == Route.RIDGE:
+		preload("res://cape_ridge.gd").new().build(self, route, high_quality)
 		scenery.finish_line(self, route)
 		return
 	var random := RandomNumberGenerator.new()
@@ -96,11 +96,12 @@ func check_rail(car: RaceCar, delta: float) -> void:
 	var limits := route.rail[i].lerp(route.rail[j], t)
 	var limit := limits.y if side > 0 else limits.x
 	var lateral := offset.length()
-	car.surface_grip = _grip(i, lateral, side, limit)
+	car.surface_grip = 1.0 if route.id == Route.RIDGE else _grip(i, lateral, side, limit)
 	if lateral > limit - RaceCar.RAIL_CLEARANCE:
 		car.slide_along_rail(center, offset.normalized(), limit, delta)
-	car.position.y = route.height(distance)
-	if terrain or route.id in [4, Route.CITY]:
+	car.road_bank = route.bank(distance)
+	car.position.y = route.height(distance) - minf(lateral,limit-RaceCar.RAIL_CLEARANCE)*side*tan(car.road_bank)
+	if terrain or route.id in [4, Route.RIDGE]:
 		var tangent := route.direction(distance)
 		var facing := Vector3(sin(car.heading), 0, -cos(car.heading))
 		car.road_angle = atan(tangent.y * facing.dot(tangent))

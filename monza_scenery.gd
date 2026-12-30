@@ -216,7 +216,7 @@ func finish_line(parent: Node3D, route: Route) -> void:
 			if route.id == Route.SPIELBERG:
 				center = Vector3(s * 9.8, 6.38 + (j-1) * 0.45, 0.39)
 				size = Vector3(2.55, 0.45, 0.06)
-			var bands: Array = ["13ddff","11152b","ff3286"] if route.id == Route.CITY else Route.Data.FLAGS[route.id]
+			var bands: Array = ["ff632e","ffffff","15456d"] if route.id == Route.RIDGE else Route.Data.FLAGS[route.id]
 			g.box(center, size, Color(bands[j]))
 	g.box(Vector3(0, 6.38, 0), Vector3(24.6, 2.28, 0.7), DARK)
 	g.box(Vector3(0, 7.55, 0), Vector3(24.65, 0.15, 0.77), RED)

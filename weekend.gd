@@ -5,7 +5,7 @@ const REFILL := 600 # Seconds per use. Each compound has its own clock.
 const TYRES := ["Soft", "Medium", "Hard", "Wet"]
 const RINGS := [Color("#ff4053"), Color("#ffd145"), Color("#ecf1fb"), Color("#419eff")]
 const WEATHER := ["Clear", "Cloudy", "Hot", "Rain"]
-const COLOURS := ["Papaya", "Aqua", "Gold", "Azure", "Crimson", "Violet", "Pearl", "Lime"]
+const COLOURS := ["Papaya", "Aqua", "Gold", "Azure", "Crimson", "Violet", "Pearl", "Lime", "Midnight navy"]
 const RAIN := 3
 # Game probabilities by circuit, not live weather.
 const RAIN_CHANCE := [20, 12, 32, 15, 30, 24, 40]
@@ -17,7 +17,7 @@ const GRIP := [
 	[0.63, 0.60, 0.56, 0.94]
 ]
 var save_path := "user://garage.cfg"
-var paint := 0
+var paint := 8
 var tyre := 1
 var forecast := 0
 var _roll := randf()
@@ -28,7 +28,9 @@ func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if save_path.is_empty() or cfg.load(save_path) != OK:
 		return
-	paint = clampi(int(cfg.get_value("car", "paint", 0)), 0, COLOURS.size() - 1)
+	paint = clampi(int(cfg.get_value("car", "paint", 8)), 0, COLOURS.size() - 1)
+	if paint == 0 and not cfg.has_section_key("car","palette"):
+		paint = 8 # Migrate the previous default only.
 	tyre = clampi(int(cfg.get_value("car", "tyre", 1)), 0, TYRES.size() - 1)
 	var now := int(Time.get_unix_time_from_system())
 	for i in TYRES.size():
@@ -39,6 +41,7 @@ func save() -> void:
 	if save_path.is_empty():
 		return
 	var cfg := ConfigFile.new()
+	cfg.set_value("car","palette",2)
 	cfg.set_value("car", "paint", paint)
 	cfg.set_value("car", "tyre", tyre)
 	for i in TYRES.size():

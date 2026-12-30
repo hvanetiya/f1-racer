@@ -72,6 +72,8 @@ var _previous_load := Vector2.ZERO
 var velocity := Vector2.ZERO
 var draft := 0.0
 var impact := 0.0
+var road_bank := 0.0
+var _previous_bank := 0.0
 var surface_grip := 1.0
 var tyre_grip := 1.0 # Compound and weather, independent of off-track detection.
 var gear := 1
@@ -106,6 +108,8 @@ func reset_to(start: Vector3) -> void:
 	acceleration = Vector2.ZERO
 	_previous_load = Vector2.ZERO
 	road_angle = 0
+	road_bank = 0
+	_previous_bank = 0
 	_previous_road_angle = 0
 	velocity = Vector2.ZERO
 	heading = 0.0
@@ -168,6 +172,7 @@ func advance(delta: float) -> void:
 	_previous_spin = _spin
 	impact = 0.0
 	_previous_load = acceleration
+	_previous_bank = road_bank
 	_previous_road_angle = road_angle
 	var before := velocity
 	for step in SUBSTEPS:
@@ -181,6 +186,7 @@ func advance(delta: float) -> void:
 func present(alpha: float) -> void:
 	model.position = _previous_position.lerp(position, alpha) - position
 	model.rotation.y = -lerpf(_previous_heading, heading, alpha)
+	model.rotation.z = -lerpf(_previous_bank,road_bank,alpha)
 	model.rotation.x = lerpf(_previous_road_angle, road_angle, alpha)
 	model.animate(lerpf(_previous_angle, _angle, alpha), lerpf(_previous_spin, _spin, alpha),
 		_brake_pedal > 0.08, _previous_load.lerp(acceleration, alpha), velocity.length())
@@ -235,6 +241,9 @@ func _integrate(dt: float) -> void:
 	var front_velocity := Vector2(speed, drift + FRONT_ARM * _yaw_rate)
 	var rear_slip := drift - REAR_ARM * _yaw_rate
 	var grip := (GRIP + DOWNFORCE * speed_sq) * surface_grip * tyre_grip
+	# A banked turn loads the tyres and tilts the road force inward.
+	if road_bank != 0:
+		grip *= 1.0 + 0.8*absf(sin(road_bank))
 	var front_limit := grip * (REAR_ARM / (FRONT_ARM + REAR_ARM) + _load_shift)
 	var rear_limit := grip - front_limit
 	var pedal := 1.0 - exp(-PEDAL_RESPONSE * dt)
@@ -270,7 +279,7 @@ func _integrate(dt: float) -> void:
 	# Keep momentum in world space, even when the nose changes direction.
 	# Resolve gravity along the incline, with a brake hold at walking speed.
 	var hill := 9.81 * sin(road_angle) * smoothstep(0.0, 3.0, absf(speed))
-	velocity += (forward * (drive_accel - hill) + side * (front.y + rear.y)) * dt
+	velocity += (forward * (drive_accel - hill) + side * (front.y + rear.y + 9.81*sin(road_bank)*smoothstep(2,12,absf(speed)))) * dt
 	var rolling := ROLLING_DRAG + 7.0 * (1.0 - surface_grip)
 	velocity = velocity.move_toward(Vector2.ZERO, (rolling + AIR_DRAG * speed_sq * (1.0 - 0.24 * draft)) * dt)
 	position += Vector3(velocity.x, 0, velocity.y) * dt

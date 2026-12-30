@@ -9,20 +9,24 @@ tap or hold limits engine power for the first 1.6 seconds. Braking is safe.
 ## Modes
 
 - **Grand Prix** keeps the seven circuits, race rules, tyre strategy and rivals.
-- **Speed Hunt** gives you 35 seconds at Monza to accumulate eight seconds
-  at 230 km/h or faster on the track. Only time at speed counts towards the goal.
-- **Clean Run** gives you 48 seconds at Spa to drive 1,600 consecutive metres
-  on the track. Going wide resets your distance while the clock keeps running.
-- **Neon Rush** runs a full 4.8 km lap of Volt City. The car accelerates
-  automatically and follows the bends. Tilt to pick a lane, or hold either
-  half of the screen to move that way. Release and level the phone to centre
-  the car. The three bars show the next gate lane. Aim for at least 12 of 20
-  gold gates. Each hit earns 100 points times your streak up to 5×. Missing
-  a gate resets the multiplier. The high-speed glow is purely visual.
+- **Comeback** starts you sixth at the Red Bull Ring. Race one lap against
+  five rivals. Fourth earns bronze, second earns silver and a clean win
+  within 78 seconds from lights out earns gold.
+- **Knockout** eliminates the last car at Suzuka every 17 seconds. Survive
+  two cuts for bronze, four for silver or all five cleanly for gold.
+  Return any illegally gained place before the next cut to avoid elimination.
+- **Rush** is a six-car race around Cape Ridge, an original 5.46 km course
+  with banked turns, changing elevation and bridges over the bay. Tilt to
+  steer and hold right to accelerate. Release to coast. The left brake
+  remains available. Automatic throttle, brake and speed aids and the guide
+  line are disabled for this race. Steering assistance follows your setting.
 
-The three solo modes have fixed dry conditions, soft tyres and unlimited
-retries. They save your fastest successful times or highest Neon Rush score
-in `user://challenges.cfg` separately from race records and tyre reserves.
+Missions and Rush have dry conditions, soft tyres and unlimited retries.
+Gold requires no jump start, track-limit strikes or penalties. Your highest
+medal for each mission is saved in `user://challenges.cfg`. The three circles in
+the mode picker show the medals you have earned. Midnight navy is the new
+default livery. Existing saves using the old papaya default switch once.
+You can reselect papaya in the paddock.
 
 ## Grand Prix setup
 

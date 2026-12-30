@@ -40,7 +40,8 @@ func _run() -> void:
 	weekend.tyre = 2
 	root.add_child(app)
 	await process_frame
-	_tap(Vector2(290,390))
+	_check(weekend.paint==8 and weekend.COLOURS[8]=="Midnight navy","Navy default")
+	_tap(Vector2(258,390))
 	_tap(Vector2(1090,643))
 	_check(app.setup.page == app.setup.MODES, "Mode picker")
 	_tap(Vector2(1100,175))
@@ -663,18 +664,12 @@ func _test_modes(app) -> void:
 	var cfg = app.setup.garage.config
 	var saved = cfg._full_at.duplicate()
 	var goal := preload("res://challenge.gd").new()
-	goal.save_path = ""
-	goal.mode = goal.RUSH
-	goal.update(DT,4,210,70,0,true,4800)
-	goal.update(DT,8,440,80,-3,true,4800)
-	goal.update(DT,12,670,80,3,true,4800)
-	_check(goal.combo == 0 and goal.score==300 and goal.value==2,"Miss breaks combo")
-	goal.reset()
-	goal.mode = goal.CLEAN
-	goal.update(DT,1,240,61,0,true,7004)
-	goal.update(DT,2,250,61,8,false,7004)
-	_check(goal.value==0,"Clean run resets on cut")
-	_check(goal.update(DT,48,270,5,0,true,7004) and not goal.success,"Timeout")
+	goal.mode = goal.COMEBACK
+	_check(goal.grade(1,true,74)==3 and goal.grade(1,false,74)==2 and goal.grade(4,true,80)==1 and goal.grade(5,true,77)==0,"Comeback medals")
+	goal.mode = goal.KNOCKOUT
+	for i in 6:
+		goal.survived = i
+		_check(goal.grade(1,true,85)==[0,0,1,1,2,3][i],"Knockout medals")
 	app.setup.panel._select(0,1)
 	for mode in [3,1,2]:
 		app.setup._page(app.setup.MODES)
@@ -686,31 +681,66 @@ func _test_modes(app) -> void:
 		game._restart()
 		var race: Race = game.race
 		goal = race.goal
-		_check(race.rivals.is_empty() and goal.mode==mode,"Solo mode")
+		_check(race.rivals.size()==5 and goal.mode==mode,"Race grid")
 		race.assist = 1
 		race.brake_assist = 2
 		race.speed_assist = 1
+		game.timing.best = 0.001
+		if goal.mission():
+			_check(race.rank == (6 if mode==goal.COMEBACK else 3),"Mission grid")
+			_drive_mission(game)
+			_check(goal.medal==3 and race.finished and not race.retired, "Gold attainable in "+goal.TITLES[mode])
+			game._restart()
 		var max_lane := 0.0
-		for tick in 5200:
-			if mode==goal.RUSH:
-				var lane: int = goal.LANES[goal.next] if goal.next<20 else 0
+		var peak_bank := 0.0
+		for tick in 7600:
+			if tick==266:
+				game.controls.active_touches[0]="throttle"
+			if mode==goal.RUSH and tick in [1050,2300]:
 				game.controls.active_touches.clear()
-				if lane:
-					game.controls.active_touches[0] = "throttle" if lane>0 else "brake"
-			elif tick==260:
-				game.controls.active_touches[0] = "throttle"
+			if mode==goal.RUSH and tick in [1080,2330]:
+				game.controls.active_touches[0]="throttle"
 			game._physics_process(DT)
 			max_lane = maxf(max_lane,absf(race._lane))
+			peak_bank = maxf(peak_bank,absf(game.car.road_bank))
 			if mode==goal.RUSH and race.seconds>0:
-				_check(game.car.brake_input==0 and game.car.throttle_input==1,"Uninterrupted full throttle")
+				_check(game.car.brake_input==0 and game.car.throttle_input==game.controls.get_throttle_input(),"Rush manual pedals")
 			if race.finished:
 				break
-		print(goal.TITLES[mode]," time ",race.seconds," score ",goal.score," value ",goal.value," peak lane ",max_lane," metres ",race.progress)
-		_check(goal.success and race.finished and not race.retired,"Playable "+goal.TITLES[mode])
+		print(goal.TITLES[mode]," time ",race.seconds," rank ",race.rank," medal ",goal.medal," peak lane ",max_lane," metres ",race.progress," retired ",race.retired," cuts ",race.control.strikes," survived ",goal.survived)
 		if mode==goal.RUSH:
-			_check(goal.next==20 and goal.value==20 and max_lane<6 and race.progress>=4800,"Perfect gate run")
+			_check(peak_bank>0.25 and race.finished and not race.retired and race.progress>=5459,"Banked race")
+		else:
+			_check(goal.medal<3,"Holding throttle should not guarantee gold")
 		game._restart()
-		_check(goal.value==0 and goal.next==0 and not race.finished,"Challenge retry")
+		_check(goal.medal==0 and goal.survived==0 and not race.finished,"Challenge retry")
 		app._return_to_menu()
 		await process_frame
-	_check(cfg._full_at==saved,"Solo attempts leave tyres untouched")
+	_check(cfg._full_at==saved,"Challenge attempts leave tyres untouched")
+
+# Drive a repeatable passing line with the real tyre model and five opponents.
+func _drive_mission(game) -> void:
+	var race: Race = game.race
+	var car := race.player
+	var comeback := race.goal.mode == race.goal.COMEBACK
+	race.countdown = 0
+	for tick in 6000:
+		var d: float = game.circuit.distance
+		var speed := car.velocity.length()
+		var preview := 5 + speed*0.41
+		var offset := race.line.lane_at(d+preview)
+		if race.progress <= (130 if comeback else 140):
+			offset = 4.95 if comeback else 0.0
+		var steer := car.assisted_steering(0,race.route.point(d+preview,offset),0.89)
+		var target := race.line.brake_speed_at(d+speed*0.12)*(0.964 if comeback else 0.983)
+		car.set_controls(steer,(target-speed)*1.5,(speed-target)*1.15)
+		car.advance(DT)
+		game.circuit.check_rail(car,DT)
+		race.update(game.circuit.distance,DT,false)
+		if comeback and not race.finished and not race.classifying:
+			game.timing.advance(game.circuit.distance,DT)
+			if game.timing.lap>1:
+				race.finish()
+		if race.finished:
+			break
+	print(race.goal.TITLES[race.goal.mode]," reference run ",race.seconds," medal ",race.goal.medal)

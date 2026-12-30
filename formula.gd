@@ -10,7 +10,7 @@ const BLACK := Color("#0b0f16")
 const SATIN := Color("#333945")
 const STEEL := Color("#a4afbb")
 const PAINT := [Color("#ff6020"), Color("#16dbc2"), Color("#ffe32e"),
-	Color("#54a4ff"), Color("#eb325c"), Color("#b283ff"), Color("#eef4ff"), Color("#9cfa32")]
+	Color("#54a4ff"), Color("#eb325c"), Color("#b283ff"), Color("#eef4ff"), Color("#9cfa32"), Color("#142957")]
 
 # All six cars use the same generated parts. The wheel meshes are cached per compound.
 static var _carbon: ArrayMesh

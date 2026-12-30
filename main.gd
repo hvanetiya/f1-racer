@@ -162,13 +162,11 @@ func _physics_process(delta: float) -> void:
 		steering += 1.0
 	var brake := maxf(controls.get_brake_input(), float(Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S)))
 	var pedals := Vector2(gas, brake)
-	if circuit is CircuitTrack and race.goal.mode == Goal.RUSH:
-		var touch := controls.get_throttle_input()-controls.get_brake_input()
-		steering = race.rush_steer(touch if touch != 0 else steering,delta)
-		pedals = Vector2(1,0)
-	elif circuit is CircuitTrack:
-		steering = race.steering(steering, delta)
-		pedals = race.pedals(gas, brake)
+	if circuit is CircuitTrack:
+		steering = race.steering(steering,delta)
+		# Rush maps the pedals directly, including when Auto or Strong is saved.
+		if race.goal.mode != Goal.RUSH:
+			pedals = race.pedals(gas, brake)
 		pedals.x *= race.launch_power()
 	car.set_controls(steering, pedals.x, pedals.y)
 	car.advance(delta)
@@ -180,7 +178,7 @@ func _physics_process(delta: float) -> void:
 			_process(0)
 			_set_paused(true)
 			return
-		if race.goal.mode == Goal.GP:
+		if race.goal.mode != Goal.KNOCKOUT:
 			timing.advance(circuit.distance, delta)
 			if timing.lap > race.laps:
 				race.finish()
@@ -248,8 +246,8 @@ func _apply_graphics() -> void:
 
 
 func _daylight(track: int) -> void:
-	var city := track == CircuitTrack.Route.CITY
-	if city:
+	var ridge := track == CircuitTrack.Route.RIDGE
+	if ridge:
 		track = 3
 	var sun: DirectionalLight3D = $Sun
 	sun.rotation_degrees = Vector3([-39, -54, -45, -31, -38, -29, -24][track], 51, 0)
@@ -300,13 +298,10 @@ func _daylight(track: int) -> void:
 				sun.rotation_degrees.x = -62
 				sky.set_shader_parameter("horizon", Color("#ffdfbf"))
 				sky.set_shader_parameter("overcast", -0.35)
-	if city:
-		sky.set_shader_parameter("horizon",Color("#ff7791"))
-		sky.set_shader_parameter("zenith",Color("#291551"))
-		sky.set_shader_parameter("overcast",-0.95)
-		sun.light_color = Color("#ffb2d2")
-		sun.light_energy = 0.75
-		env.fog_light_color = Color("#793776")
-		env.ambient_light_color = Color("#a9baff")
-		env.ambient_light_energy = 0.64
+	if ridge:
+		sky.set_shader_parameter("hills",0.22)
+		sky.set_shader_parameter("horizon",Color("#f4d5aa"))
+		sky.set_shader_parameter("zenith",Color("#275887"))
+		env.fog_light_color = Color("#acbcca")
+		env.ambient_light_energy = 0.57
 	env.sky.sky_material = sky

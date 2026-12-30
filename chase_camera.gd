@@ -60,12 +60,13 @@ func follow(camera: Camera3D, car: RaceCar, route: Route, distance: float, dt: f
 	var behind := Vector3.BACK.rotated(Vector3.UP, boom)
 	camera.position = car.model.global_position + behind * reach
 	camera.position.y += height - _pitch * reach
+	camera.position += Vector3.RIGHT.rotated(Vector3.UP,boom)*sin(car.road_bank)*height*0.55
 	camera.fov = lerpf(RaceCar.CAMERA_FOV, RaceCar.FAST_FOV, _speed) - 2.0 * _braking
 	# Project the rear diffuser to a fixed safe margin as the lens changes.
 	var half_fov := deg_to_rad(camera.fov) * 0.5
 	var framing := atan((RaceCar.CAMERA_FRAMING * 2.0 - 1.0) * tan(half_fov))
 	var pitch := framing - atan2(height, reach - 2.3)
-	camera.rotation = Vector3(pitch + _pitch, boom - 0.061 * _turn, _turn * 0.022)
+	camera.rotation = Vector3(pitch + _pitch, boom - 0.061 * _turn, _turn * 0.022 - car.road_bank*0.44)
 	if _blur:
 		var strength := smoothstep(0.32, 1.0, _speed) if allow_blur else 0.0
 		for edge in _edges:

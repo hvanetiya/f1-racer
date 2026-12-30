@@ -44,4 +44,7 @@ The FS mark, launcher icon and paddock scene were designed for Formula Sprint.
 are copyright 2017 The Barlow Project Authors. Both are bundled under the SIL
 Open Font License 1.1 with the complete notices in `branding/`.
 
-Volt City, its skyline, gate geometry and speed glow are original procedural work for Formula Sprint.
+Cape Ridge, its banked route, coastal scenery and speed glow were created for Formula Sprint.
+Mission design references include [Real Racing 3 event formats](https://en.wikipedia.org/wiki/Real_Racing_3#Gameplay)
+and [Asphalt Legends career objectives](https://gameloft.helpshift.com/hc/en/15-asphalt-legends/faq/579-how-do-i-earn-flags/).
+The courses, scoring targets and interfaces for these missions are our own designs using the circuit data credited above.

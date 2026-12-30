@@ -171,9 +171,8 @@ func _draw() -> void:
 	if not race.finished and not race.classifying and race.seconds >= Race.LAUNCH_PENALTY and not overlay.visible:
 		_flags(mid)
 	# Keep the racing surface clear. A thin outline protects the type on sky.
-	if race.goal.mode == Goal.GP:
-		_standings()
-	else:
+	_standings()
+	if race.goal.mission():
 		_objective()
 	_map.render(self, race, race.progress)
 
@@ -190,7 +189,7 @@ func _draw() -> void:
 	if race.assisted_brake > 0.05:
 		_text(Vector2(42, 686), "BRAKE ASSIST", 15, Color("#ff9172"))
 	elif race.goal.mode == Goal.RUSH:
-		_text(Vector2(42,686),"FULL THROTTLE",15,Color("#4deaff"))
+		_text(Vector2(42,686),"MANUAL GAS",15,Color("#4deaff"))
 	elif race.speed_assist == 2 and race.countdown <= 0.0:
 		_text(Vector2(42, 686), "AUTO GAS" if race.auto_armed else "TAP GAS", 15, ACCENT)
 	elif car.draft > 0.2:
@@ -202,17 +201,16 @@ func _result(mid: float) -> void:
 	if race.retired:
 		draw_rect(Rect2(mid - 235, 185, 6, 110), Color("#ff493c"))
 		_text(Vector2(mid - 195, 222), "DNF    /    CRASH", 34, Color.WHITE)
-		_text(Vector2(mid - 195, 270), "Race ended after a heavy impact", 21, MUTED)
+		_text(Vector2(mid - 195, 270), "Race ended after a heavy impact" if not race.goal.medal else "Medal kept    /    "+Goal.MEDALS[race.goal.medal], 21, MUTED)
 		return
 	var g := race.goal
-	if g.mode != Goal.GP:
-		var title := "GOAL COMPLETE" if g.success else "TRY AGAIN"
-		_text(Vector2(mid-201,215),title,35,ACCENT)
-		var result := "%d GATES    /    %d PTS" % [g.value,g.score] if g.mode==Goal.RUSH else _time(race.seconds)
-		_text(Vector2(mid-200,256),result,22,UI.WHITE)
-		var best := "%d PTS" % g.personal_best if g.mode==Goal.RUSH else _time(g.personal_best/1000.0)
-		if g.personal_best:
-			_text(Vector2(mid-200,292),("NEW BEST    " if g.record else "BEST    ")+best,18,MUTED)
+	if g.mission():
+		_text(Vector2(mid-200,215),Goal.MEDALS[g.medal],35,ACCENT)
+		var result := "P%d    /    %s" % [race.rank,_time(race.seconds+race.control.penalty)]
+		if g.mode == Goal.KNOCKOUT:
+			result = "%d OF 5 CUTS SURVIVED" % g.survived
+		_text(Vector2(mid-200,251),result,22,UI.WHITE)
+		_text(Vector2(mid-200,289),"PERSONAL BEST    /    "+Goal.MEDALS[g.best],18,MUTED)
 		return
 	var heading := "PROVISIONAL" if race.classifying else "FINISH"
 	for row in 4:
@@ -264,6 +262,8 @@ func _flags(mid: float) -> void:
 func _ahead(a: int,b: int) -> bool:
 	var first := race.rivals[a]
 	var second := race.rivals[b]
+	if first.out != second.out:
+		return second.out
 	if first.finished != second.finished:
 		return first.finished
 	return first.finish_order < second.finish_order if first.finished else first.progress > second.progress
@@ -274,7 +274,7 @@ func _tower() -> void:
 	draw_rect(Rect2(24,23,106,38),UI.INK)
 	draw_texture_rect(UI.LOGO,Rect2(46,26,62,31),false)
 	var next := 0
-	for row in Race.GRID_SIZE:
+	for row in Race.GRID_SIZE - race.goal.survived:
 		var y := 62 + row*33
 		var human := row+1 == race.rank
 		var id: int = -1 if human else _order[next]
@@ -290,6 +290,8 @@ func _tower() -> void:
 
 func _standings() -> void:
 	_tower()
+	if race.goal.mode == Goal.KNOCKOUT:
+		return
 	_text(Vector2(144, 40), "LAP", 14, Color.WHITE)
 	_text(Vector2(144, 81), "%d / %d" % [clampi(lap, 1, race.laps), race.laps], 29, Color.WHITE)
 	_text(Vector2(246, 44), _time(elapsed), 24, Color.WHITE)
@@ -306,28 +308,18 @@ func _standings() -> void:
 
 func _objective() -> void:
 	var g := race.goal
-	var tint := Color("#4deaff") if g.mode==Goal.RUSH else UI.ACCENT
-	draw_style_box(_background,Rect2(25,22,350,110))
-	_text(Vector2(43,55),Goal.TITLES[g.mode].to_upper(),27,tint)
-	var info := ""
-	match g.mode:
-		Goal.SPEED:
-			info = "%.1f / 8 s   230+ KM/H" % g.value
-		Goal.CLEAN:
-			info = "%d / 1600 m   CLEAN" % int(g.value)
-		Goal.RUSH:
-			info = "%d / 12 GATES     %d PTS" % [g.value,g.score] if g.value<12 else "%d GATES     %d PTS" % [g.value,g.score]
-			if g.next < Goal.LANES.size() and race.seconds >= 1 and not race.finished:
-				var target := signi(Goal.LANES[g.next])
-				var metres := ceili(Goal.gate_at(g.next)-race.progress)
-				draw_style_box(_background,Rect2(525,24,230,58))
-				for side in [-1,0,1]:
-					draw_rect(Rect2(543+26*(side+1),41,20,23),Color("#ffce58") if side==target else Color("#45495e"))
-				_text(Vector2(638,61),"%d m" % metres,23,UI.WHITE)
-	_text(Vector2(43,91),info,20,UI.WHITE)
-	var timer := "%d LEFT" % (Goal.LANES.size()-g.next) if g.mode==Goal.RUSH else "%.1f s" % maxf(0,Goal.LIMIT[g.mode]-race.seconds)
-	_text(Vector2(272,54),timer,17,UI.WHITE)
-	draw_rect(Rect2(43,109,312,6),Color("#425165"))
-	draw_rect(Rect2(43,109,312*minf(1,g.value/Goal.TARGET[g.mode]),6),tint)
-	if g.flash>0 and not race.finished:
-		_text(Vector2(43,163),g.feedback,19,UI.WHITE)
+	var y := 26 if g.mode == Goal.KNOCKOUT else 151
+	var clean := not race.jumped and not race.control.strikes and not race.control.penalty
+	var info := "P4 BRONZE    /    P2 SILVER"
+	var headline := "CLEAN WIN  /  78 s" if clean else "GOLD LOST"
+	if g.mode == Goal.COMEBACK and clean:
+		headline = "GOLD   /   %.1f s LEFT" % (Goal.GOLD_TIME-race.seconds) if race.seconds<Goal.GOLD_TIME else "GOLD LOST"
+	if g.mode == Goal.KNOCKOUT:
+		var left := maxf(0,(g.survived+1)*Goal.CUT-race.seconds)
+		headline = "NEXT CUT    %.1f s" % left if not race.finished else "KNOCKOUT"
+		info = "%d / 5 SAFE    •    %s" % [g.survived,["NO MEDAL","NO MEDAL","BRONZE","BRONZE","SILVER","GOLD"][g.survived]]
+	if race.finished or race.classifying:
+		return
+	draw_style_box(_background,Rect2(145,y,268,90))
+	_text(Vector2(158,y+36),headline,28,UI.ACCENT)
+	_text(Vector2(158,y+69),info,17,UI.WHITE)

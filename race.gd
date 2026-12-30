@@ -19,6 +19,7 @@ class Rival:
 	var visual: Formula
 	var paint := 0
 	var finish_order := 0
+	var out := false
 	var speed := 0.0
 	var pace := 1.0
 	var progress := 0.0
@@ -86,9 +87,6 @@ func setup(path: Route, car: RaceCar, plan: RacingLine) -> void:
 	# The player's tyre choice must not change the rivals' grip.
 	rival_speed = line.speed if is_equal_approx(rival_grip, line.traction) else line._speeds(line.offset, PackedFloat32Array(), rival_grip)
 	set_guide(show_line)
-	if goal.mode != Goal.GP:
-		reset()
-		return
 	for i in GRID_SIZE - 1:
 		var ai := Rival.new()
 		ai.visual = Formula.new()
@@ -170,7 +168,7 @@ func pedals(gas: float, brake: float) -> Vector2:
 
 
 func request_launch() -> void:
-	if countdown > 0 and goal.mode != Goal.RUSH:
+	if countdown > 0:
 		jumped = true
 
 
@@ -212,17 +210,28 @@ func reset() -> void:
 	_lane = -2.65
 	_last_distance = route.length + progress
 	rank = 3
-	if goal.mode != Goal.GP:
-		rank = 1
-		_lane = 0
+	if goal.mode == Goal.COMEBACK:
+		progress = -48.0
+		_last_distance = route.length + progress
+		rank = 6
+		_lane = 2.65
 	player.reset_to(route.point(progress, _lane))
 	for i in rivals.size():
 		var ai := rivals[i]
 		var slot := i if i < 2 else i + 1
+		if goal.mode == Goal.COMEBACK:
+			slot = i
 		ai.progress = -8.0 * (slot + 1)
 		ai.lane = -2.65 if slot % 2 == 0 else 2.65
 		ai.speed = 0.0
 		ai.pace = [0.76, 0.88, 0.99][difficulty] * [0.965, 0.91, 1.02, 0.95, 1.05][i]
+		if goal.mode == Goal.COMEBACK:
+			ai.pace = [0.94,0.918,0.90,0.88,0.85][i]
+		elif goal.mode == Goal.KNOCKOUT:
+			ai.pace = [0.96,0.945,0.927,0.90,0.875][i]
+		elif goal.mode == Goal.RUSH:
+			ai.pace = [0.988,0.97,0.995,0.946,0.977][i]
+		ai.out = false
 		ai.passing = false
 		ai.avoiding = false
 		ai.reaction = REACTION[i] + [0.07, 0.0, -0.04][difficulty]
@@ -273,6 +282,9 @@ func _decide(ai: Rival, delta: float) -> void:
 	var index := roundi(wrapf(ai.progress + 3, 0, route.length) / route.step) % route.count
 	var caution := control.caution_at(ai.progress, route.length)
 	ai.target = rival_speed[index] * ai.pace
+	if goal.mode == Goal.RUSH:
+		# Wide banked arcs let the field carry speed, even on the outside.
+		ai.target = (93.0 - 6.5*absf(route.bank(ai.progress+35))) * ai.pace
 	var nearest := 130.0
 	var lead_lane := 0.0
 	var leader := -1
@@ -468,7 +480,7 @@ func update(distance: float, delta: float, complete: bool) -> void:
 	for i in rivals.size():
 		var ai := rivals[i]
 		_drive(ai, delta)
-		if ai.finished or ai.progress > progress:
+		if not ai.out and (ai.finished or ai.progress > progress):
 			rank += 1
 		if ai.finished:
 			continue
@@ -485,21 +497,44 @@ func update(distance: float, delta: float, complete: bool) -> void:
 			behind_mask |= 1 << i
 	if player.impact >= Rules.MAJOR_IMPACT:
 		retired = true
+		if goal.mode == Goal.KNOCKOUT:
+			goal.award(rank,false,seconds)
 		finished = true
 		player.velocity = Vector2.ZERO
 		player.set_controls(0, 0, 0)
 		auto_armed = false
 		return
-	if goal.mode != Goal.GP:
-		var clean := absf(_lane) <= Route.HALF_WIDTH and _along >= 0 and player.impact < 1
-		finished = goal.update(delta, seconds, progress, _along, _lane, clean, route.length)
+	if goal.mode == Goal.RUSH:
+		if complete:
+			finish()
 		return
 	if player.impact > 4:
 		control.hazard(progress)
 	control.observe(delta, control.beyond_line(_lane, player.heading, tangent),
 			control.caution_at(progress, route.length), ahead_mask, behind_mask)
-	if complete:
+	if goal.mode == Goal.KNOCKOUT:
+		_knockout()
+	elif complete:
 		finish()
+
+
+func _knockout() -> void:
+	if seconds + 0.00001 < (goal.survived + 1) * Goal.CUT:
+		return
+	var last: Rival
+	for ai in rivals:
+		if not ai.out and (not last or ai.progress < last.progress):
+			last = ai
+	if not last or progress <= last.progress or control.give_back != 0:
+		finished = true
+	else:
+		last.out = true
+		last.finished = true
+		last.visual.hide()
+		goal.survived += 1
+		finished = goal.survived == GRID_SIZE-1
+	if finished:
+		goal.award(rank,control.strikes == 0 and not jumped and control.penalty == 0,seconds)
 
 
 func finish() -> void:
@@ -507,6 +542,7 @@ func finish() -> void:
 	adjustment_left = control.penalty
 	classifying = adjustment_left > 0 and rank < GRID_SIZE
 	finished = not classifying
+	_award_finish()
 
 
 # Rivals have the actual penalty interval to finish ahead of the player.
@@ -523,6 +559,12 @@ func _classify(delta: float) -> void:
 	if adjustment_left <= 0 or rank == GRID_SIZE:
 		classifying = false
 		finished = true
+		_award_finish()
+
+
+func _award_finish() -> void:
+	if finished and goal.mode == Goal.COMEBACK:
+		goal.award(rank,control.strikes == 0 and not jumped and control.penalty == 0,seconds)
 
 
 func _pose(ai: Rival, dt: float, previous_speed := 0.0) -> void:
@@ -535,6 +577,8 @@ func _pose(ai: Rival, dt: float, previous_speed := 0.0) -> void:
 	var slip := clampf(ai.lateral_speed / maxf(ai.speed, 0.5), -0.20, 0.20)
 	var forward := tangent * sqrt(1.0 - slip * slip) + side * slip
 	ai.current = Transform3D(Basis.looking_at(forward), route.point(ai.progress, ai.lane))
+	if goal.mode == Goal.RUSH:
+		ai.current.basis = ai.current.basis.rotated(tangent,route.bank(ai.progress))
 	if dt <= 0:
 		return
 	var distance := ai.current.origin.distance_to(ai.previous.origin)
@@ -559,9 +603,3 @@ func present(alpha: float) -> void:
 				ai.visual.animate(lerpf(ai.previous_steer, ai.steer, alpha),
 					lerpf(ai.previous_angle, ai.wheel_angle, alpha), ai.braking,
 					ai.previous_load.lerp(ai.load_forces, alpha), ai.speed)
-
-# Aim at a lateral offset on the upcoming bend. Tilt controls lane position.
-func rush_steer(input: float, dt: float) -> float:
-	goal.lane = move_toward(goal.lane, clampf(input*4.8,-3.1,3.1), dt*6.5)
-	var preview := 6.0 + player.velocity.length()*0.34
-	return player.assisted_steering(0,route.point(_last_distance+preview,goal.lane),1.0)

@@ -12,6 +12,7 @@ const COUNTRIES := ["ITALY", "MEXICO", "BRAZIL", "UNITED STATES", "JAPAN", "AUST
 var garage := preload("res://garage.gd").new()
 const Goal = preload("res://challenge.gd")
 var mode := Goal.GP
+var _records := ConfigFile.new()
 enum { PADDOCK, MODES, EVENT, GRID, LOADING }
 var page := PADDOCK
 var _groups := [[], [], [], []]
@@ -54,7 +55,7 @@ func _ready() -> void:
 	gradient.colors = PackedColorArray([UI.INK, Color(UI.INK,0)])
 	_fade.gradient = gradient
 	for i in garage.Formula.PAINT.size():
-		var b := _button(PADDOCK,"",Rect2(51+i*54,368,45,51),_paint.bind(i))
+		var b := _button(PADDOCK,"",Rect2(51+i*48,368,43,51),_paint.bind(i))
 		_paints.append(b)
 	aids_button = _button(PADDOCK,"Driving aids & tilt    ›",Rect2(50,465,405,55),aids_requested.emit)
 	graphics.load_settings()
@@ -99,6 +100,8 @@ func _page(index: int) -> void:
 		for b in _groups[i]:
 			b.visible = i == page
 	set_process(page == GRID)
+	if page == MODES and not garage.config.save_path.is_empty():
+		_records.load("user://challenges.cfg")
 	if page == GRID:
 		_refresh_tyres()
 	queue_redraw()
@@ -232,8 +235,15 @@ func _draw() -> void:
 			draw_rect(Rect2(50,y,6,101),tint)
 			_text(78,y+46,Goal.TITLES[i].to_upper(),35)
 			_text(80,y+78,Goal.VENUES[i],16,tint)
-			_text(340,y+57,Goal.TASKS[i],19)
-		_text(323,655,"Solo challenges include soft tyres and unlimited retries.",18,MUTED)
+			if i in [1,2]:
+				var earned := clampi(_records.get_value("medals",Goal.TITLES[i],0),0,3)
+				for j in 3:
+					draw_circle(Vector2(241+22*j,y+31),8,[Color("#cc8d63"),Color("#d1dded"),Color("#ffd653")][j] if j<earned else BORDER)
+			_text(340,y+45 if i in [1,2] else y+57,Goal.TASKS[i],19)
+			if i in [1,2]:
+				var criteria := "Top 4   /   Top 2   /   Clean win in 78 s" if i==1 else "Survive 2   /   Survive 4   /   Clean win"
+				_text(340,y+77,"Bronze   /   Silver   /   Gold      •      "+criteria,16,tint)
+		_text(323,655,"Missions and Rush have unlimited retries. Clean means no cuts or early start.",18,MUTED)
 	elif page == EVENT:
 		var country: String = COUNTRIES[selected]
 		for i in 3:

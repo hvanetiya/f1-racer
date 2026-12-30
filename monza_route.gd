@@ -8,7 +8,7 @@ const LINE := Vector2(0, 300)
 const CELL := 48.0
 const SPIELBERG := 5
 const SPA := 6
-const CITY := 7
+const RIDGE := 7
 # Spa in race direction. La Source, the Eau Rouge compression, Raidillon,
 # Kemmel, Les Combes, Bruxelles, Pouhon, Stavelot and the Bus Stop.
 const SPA_PROFILE := [
@@ -61,6 +61,7 @@ var center := PackedVector2Array()
 var right := PackedVector2Array()
 var rail := PackedVector2Array() # Left and right offsets, both positive.
 var gravel := PackedInt32Array()
+var banking := PackedFloat32Array()
 var altitude := PackedFloat32Array()
 var _path := Curve2D.new()
 var _cells := {}
@@ -68,10 +69,10 @@ var _cells := {}
 
 func _init(selection := 0) -> void:
 	id = selection
-	if id == CITY:
-		title = "Volt City"
-		key_name = "volt_city"
-		length = 4800.0
+	if id == RIDGE:
+		title = "Cape Ridge"
+		key_name = "cape_ridge"
+		length = 5460.0
 	else:
 		title = Data.NAMES[id]
 		key_name = Data.IDS[id]
@@ -79,13 +80,14 @@ func _init(selection := 0) -> void:
 	count = roundi(length / 3)
 	step = length / count
 	_path.bake_interval = 0.5
-	if id == CITY:
+	if id == RIDGE:
 		# Integrate a smooth heading wave. Opposite halves cancel exactly.
 		var p := LINE
 		for i in count:
 			_path.add_point(p)
 			var t := TAU * (i+0.5) / count
-			var angle := t - 0.58*sin(2*t) + 0.16*sin(6*t)
+			# Linked reverse bends, long sweepers and two fast banked hooks.
+			var angle := t - 0.81*sin(2*t) + 0.22*sin(4*t) + 0.18*sin(6*t) - 0.12*sin(8*t)
 			p += Vector2(sin(angle),-cos(angle))*step
 		_path.add_point(LINE)
 	elif id == 0:
@@ -189,9 +191,12 @@ func _sample() -> void:
 		var tangent := (center[(i + 1) % count] - center[i - 1]).normalized()
 		right.append(Vector2(-tangent.y, tangent.x))
 		altitude.append(_elevation(i * step))
-		if id == CITY:
+		if id == RIDGE:
 			gravel.append(0)
-			rail.append(Vector2(7.5,7.5))
+			rail.append(Vector2(10,10))
+			var turn := curvature(i,14)
+			var ramp := smoothstep(65,230,minf(i*step,length-i*step))
+			banking.append(clampf(turn*99,-0.46,0.46)*ramp)
 		elif id == 0:
 			_set_runoff(i * step)
 		else:
@@ -215,6 +220,14 @@ func _corner(i: int) -> void:
 		braking.append([i * step, side])
 
 
+func bank(metres: float) -> float:
+	if banking.is_empty():
+		return 0.0
+	var sample := wrapf(metres,0,length)/step
+	var i := floori(sample)
+	return lerpf(banking[i],banking[(i+1)%count],sample-i)
+
+
 func height(metres: float) -> float:
 	var sample := wrapf(metres, 0, length) / step
 	var i := floori(sample)
@@ -222,9 +235,9 @@ func height(metres: float) -> float:
 
 
 func _elevation(metres: float) -> float:
-	if id == CITY:
+	if id == RIDGE:
 		var t := TAU * metres / length
-		return 10.0*(1.0-cos(3*t)) + 3.0*(1.0-cos(7*t))
+		return 16.0*(1.0-cos(3*t)) + 5.0*(1.0-cos(7*t)) + 8.0*(1.0-cos(t))
 	if id == SPIELBERG or id == SPA:
 		var profile := SPA_PROFILE if id == SPA else PROFILE
 		for i in range(1, profile.size()):
@@ -277,6 +290,8 @@ func direction(metres: float) -> Vector3:
 func at(i: int, offset := 0.0, height := 0.0) -> Vector3:
 	i = posmod(i, count)
 	var p := center[i] + right[i] * offset
+	if id == RIDGE:
+		height -= offset*tan(banking[i])
 	return Vector3(p.x, height + altitude[i], p.y)
 
 

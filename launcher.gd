@@ -76,7 +76,7 @@ func _start() -> void:
 	game.aids_panel = aids
 	game.get_node("HUD/Timing").aids_requested.connect(aids.open)
 	_apply()
-	game.race.laps = setup.laps
+	game.race.laps = setup.laps if setup.mode == Goal.GP else (2 if setup.mode == Goal.KNOCKOUT else 1)
 	game.graphics = setup.graphics
 	game.get_node("Circuit").high_quality = setup.graphics.preset() >= 2
 	game.exit_requested.connect(_return_to_menu)
