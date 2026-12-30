@@ -1,7 +1,10 @@
 extends Button
 
-const ACCENT := Color("#ff632e")
-const INK := Color("#10141c")
+const BODY = preload("res://branding/barlow-Barlow-SemiBold.ttf")
+const DISPLAY = preload("res://branding/barlowcondensed-BarlowCondensed-BoldItalic.ttf")
+const LOGO = preload("res://branding/mark.svg")
+const ACCENT := Color("#ff6337")
+const INK := Color("#0b1019")
 const WHITE := Color("#f7f9fb")
 var _finger := -1
 
@@ -16,6 +19,7 @@ static func panel(color: Color, radius := 8, border := Color.TRANSPARENT) -> Sty
 
 
 func configure(title: String, rect: Rect2, callback: Callable, font_size := 18) -> void:
+	add_theme_font_override("font", BODY)
 	text = title
 	position = rect.position
 	size = rect.size
@@ -29,7 +33,7 @@ func highlight(active: bool) -> void:
 	var color := ACCENT if active else Color("#1d2532")
 	var line := ACCENT if active else Color("#384353")
 	var font_color := INK if active else WHITE
-	add_theme_stylebox_override("normal", panel(color, 7, line))
+	add_theme_stylebox_override("normal", panel(color, 4, line))
 	add_theme_stylebox_override("hover", panel(color.lightened(0.09), 7, line))
 	add_theme_stylebox_override("pressed", panel(color.lightened(0.22), 7, line))
 	for state in ["font_color", "font_hover_color", "font_pressed_color"]:

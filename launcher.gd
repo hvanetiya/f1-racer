@@ -20,9 +20,6 @@ func _ready() -> void:
 
 
 func _apply() -> void:
-	setup.summary = "Steering  %s     /     Brake  %s" % [aids.LEVELS[aids.choices[0]], aids.LEVELS[aids.choices[1]]]
-	setup.speed_label = aids.SPEEDS[aids.choices[2]]
-	setup.queue_redraw()
 	if not is_instance_valid(game):
 		return
 	game.race.assist = aids.choices[0]
@@ -36,22 +33,21 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
 		if aids.visible:
 			aids.close.call_deferred()
-		elif setup.garage.visible:
-			setup.garage.close.call_deferred()
 		elif setup.panel.visible:
 			setup.panel.close.call_deferred()
+		elif not game:
+			setup.back.call_deferred()
 
 
 func _input(event: InputEvent) -> void:
-	if setup.garage.visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-		get_viewport().set_input_as_handled()
-		setup.garage.close()
-	elif setup.panel.visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+	if setup.panel.visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		setup.panel.close()
 	elif aids.visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		aids.close()
+	elif not game and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		setup.back()
 
 
 func _start() -> void:
@@ -59,7 +55,6 @@ func _start() -> void:
 		return
 	if not setup.garage.config.ready():
 		setup.reset_loading()
-		setup.garage.open()
 		return
 	game = Track.instantiate()
 	game.weekend = setup.garage.config
@@ -86,5 +81,3 @@ func _return_to_menu() -> void:
 	game = null
 	$Menu.show()
 	setup.reset_loading()
-	if not setup.garage.config.ready():
-		setup.garage.open()

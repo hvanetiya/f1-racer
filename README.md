@@ -6,12 +6,17 @@ graphics quality. You start third in a field of six. Wait for all five red
 lights to go out and listen for the high tone before touching gas. An early
 tap or hold limits engine power for the first 1.6 seconds. Braking is safe.
 
-## Garage
+## Race setup
 
-Tap **Garage** at the top of Race setup. Pick one of eight car colours,
-check the forecast and choose your tyres. The preview, race car and HUD
-use the same compound colours. The grip percentages compare with the
-original dry asphalt grip. Grass, gravel and kerbs still affect grip.
+1. **Paddock** shows your car in a 3D service bay. Tap a colour to preview
+   the livery. Open the driving aids or graphics settings here.
+2. **Circuit** lets you select a track, lap count and rival difficulty.
+3. **Strategy** shows the automatic forecast, grip and available tyre sets.
+   Select a compound and tap **Start race**. Back takes you to the previous
+   step. The forecast stays fixed while you compare tyres.
+
+The grip percentages compare with the original dry asphalt grip. Grass,
+gravel and kerbs still affect grip.
 
 | Conditions | Soft | Medium | Hard | Wet |
 | --- | ---: | ---: | ---: | ---: |
@@ -20,11 +25,10 @@ original dry asphalt grip. Grass, gravel and kerbs still affect grip.
 | Hot | 99% | 105.5% | **108%** | 78% |
 | Rain | 63% | 60% | 56% | **94%** |
 
-**Auto** picks weather for the race. The chance of rain is 20% at Monza,
+The chance of rain is 20% at Monza,
 12% at Mexico City, 32% at Interlagos, 15% at Austin, 30% at Suzuka,
-24% at the Red Bull Ring and 40% at Spa. These are game settings. You can
-also pick the conditions yourself. The forecast stays fixed during the
-race and on direct restarts. Returning to setup rolls a new Auto forecast.
+24% at the Red Bull Ring and 40% at Spa. These are game settings. The forecast stays fixed during the
+race and on direct restarts. Returning to setup rolls a new forecast.
 Rain adds spray-like streaks, darker skies and wet asphalt. Rivals adjust
 their pace for the conditions independently of your tyre choice.
 
@@ -37,6 +41,11 @@ and refill times are saved locally in `user://garage.cfg`. See `weekend.gd`
 for the grip table, rain chances and timer. There is no tyre wear or pit stop.
 
 ## Race control
+
+The five pairs of red lights are mounted on the start gantry. The lamps
+remain visible after the lights go out. The left timing strip lists all
+six cars in race order, with fictional rival codes and a stripe matching
+each car. Your row is highlighted in white.
 
 - Rivals react after a repeatable delay, hold their lane off the grid,
   check for closing cars before moving across and leave room alongside.
@@ -70,7 +79,7 @@ fault review, safety car, red flag suspension or black flag disqualification.
 - Use the pause button for Resume, Restart race and Race setup. Android Back
   toggles pause while racing.
 - The eight-speed gearbox shifts automatically. Watch the rev lights, speed,
-  gear, position and lap. The white ribbon above the speed shows the next
+  gear, position and lap. The thin white line above the speed shows the next
   section of road in perspective. It leans into turns and lowers as you
   speed up. The yellow arrow is you. Red arrows mark nearby rivals.
   Following closely reduces drag.
@@ -80,7 +89,7 @@ fault review, safety car, red flag suspension or black flag disqualification.
 
 ## Driving aids
 
-Open **Driving aids & tilt** in Race setup or Pause. Tap **Done** to apply
+Open **Driving aids & tilt** in the paddock or Pause. Tap **Done** to apply
 and save changes on this device. The defaults are Light steering, Strong
 braking, Limit speed assist and a visible racing line.
 
@@ -146,7 +155,7 @@ The chase camera lowers and widens at speed, looks through corners and
 rises under braking. Both player and rivals lean under load. Rival cars
 steer into lane changes and their wheels turn with distance travelled.
 
-Open **Graphics & frame rate** in Race setup. Tap **Done** to save.
+Open **Graphics** in the paddock. Tap **Done** to save.
 Start with Auto detail, Auto clarity, 60 FPS and Auto-adjust on.
 
 - **Scene detail** sets the top quality. Auto starts from a GPU estimate

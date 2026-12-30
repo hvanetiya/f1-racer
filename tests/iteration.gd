@@ -36,18 +36,21 @@ func _run() -> void:
 	app.get_node("Menu/Setup").graphics.save_path = ""
 	var weekend = app.get_node("Menu/Setup").garage.config
 	weekend.save_path = ""
-	weekend.mode = 1
+	weekend._roll = 0.02
 	weekend.tyre = 2
 	root.add_child(app)
 	await process_frame
-	_tap(app.setup.garage_button.get_global_rect().get_center())
-	_check(app.setup.garage.visible, "Open garage")
-	_tap(Vector2(1150, 214))
-	_tap(Vector2(725, 590))
-	_tap(Vector2(342, 540))
-	_tap(Vector2(1140, 62))
-	_check(not app.setup.garage.visible and weekend.paint == 4 and weekend.forecast == 3 and weekend.tyre == 3, "Garage touch choices")
-	app._start()
+	_tap(Vector2(290,390))
+	_tap(Vector2(1090,643))
+	_check(app.setup.page == app.setup.EVENT, "Paddock to circuit")
+	_tap(Vector2(1090,643))
+	_check(app.setup.page == app.setup.GRID, "Pre-race strategy")
+	_tap(Vector2(651,514))
+	_check(weekend.paint == 4 and weekend.forecast == 3 and weekend.tyre == 3, "Garage touch choices")
+	_tap(Vector2(1090,643))
+	_check(app.setup.loading, "Branded loading screen")
+	for frame in 3:
+		await process_frame
 	var wet = app.game
 	wet.set_physics_process(false)
 	_check(wet.rain != null and wet.car.tyre_grip == 0.94 and wet.race.line.traction == 0.94, "Rain reaches physics and planner")
@@ -63,13 +66,12 @@ func _run() -> void:
 			wet._physics_process(DT)
 		_check(weekend.available(3, now) == 2 - use, "One use at lights out")
 	wet._restart()
-	_check(app.game == null and app.setup.garage.visible, "Empty tyre sends restart to garage")
+	_check(app.game == null and app.setup.page == app.setup.GRID, "Empty tyre sends restart to garage")
 	await process_frame # Let the previous race HUD leave the input tree.
-	_tap(Vector2(800, 214))
-	_tap(Vector2(725, 530))
-	_tap(Vector2(1140, 62))
-	_check(weekend.tyre == 2 and weekend.forecast == 0, "Switch to available compound")
-	await process_frame
+	_tap(Vector2(650,418))
+	_tap(Vector2(140,643))
+	_tap(Vector2(140,643))
+	_check(weekend.tyre == 2 and app.setup.page == app.setup.PADDOCK, "Switch to available compound")
 	_check(app.setup.graphics.recommend("Adreno (TM) 750") == 3, "Adreno 750 defaults to High")
 	_check(app.setup.graphics.recommend("Adreno 610") == 1, "Keep low default on older GPUs")
 	_tap(app.setup.graphics_button.get_global_rect().get_center())
@@ -82,6 +84,8 @@ func _run() -> void:
 	panel._select(1, 0)
 	app.setup.laps = 1
 	for selection in app.setup.Data.NAMES.size():
+		app.setup._page(app.setup.PADDOCK)
+		weekend._roll = 0.70
 		app.setup._select(selection)
 		app.setup.panel._select(0, [1, 2, 3, 4, 1, 3, 4][selection])
 		var assist: int = [2, 0, 1, 0, 2, 2, 2][selection]
@@ -104,6 +108,7 @@ func _run() -> void:
 		var route = circuit.route
 		var car: Car = game.car
 		_check(game.race.assist == assist and is_instance_valid(game.race.guide) == visible, "Aid settings")
+		_check(circuit.start_lights.size() == 5, "Gantry present on every track")
 		var length := 0.0
 		for i in route.count:
 			length += route.center[i].distance_to(route.center[i - 1])
@@ -192,7 +197,7 @@ func _test_weekend() -> void:
 		cfg.predict(track)
 		_check(cfg.forecast != cfg.RAIN, "Dry above track threshold")
 	for i in 4:
-		cfg.mode = i + 1
+		cfg._roll = [0.70, 0.50, 0.92, 0.01][i]
 		cfg.predict(0)
 		_check(cfg.forecast == i and cfg.recommended() == [0, 0, 2, 3][i], "Weather grip order")
 	_check(cfg.traction() < cfg.GRIP[cfg.RAIN][3] and cfg.GRIP[0][0] > 1.0, "Soft grip in rain and dry")
@@ -202,7 +207,7 @@ func _test_weekend() -> void:
 	var restored := preload("res://weekend.gd").new()
 	restored.save_path = cfg.save_path
 	restored.load_settings()
-	_check(restored.paint == 6 and restored.mode == 4 and restored.tyre == 0, "Saved garage")
+	_check(restored.paint == 6 and restored.tyre == 0, "Saved garage")
 	_check(restored.available(0, now + 599) == 0 and restored.next_use(0, now + 599) == 1, "Cooldown persists")
 	_check(restored.available(0, now + 600) == 1 and restored.available(0, now + 1800) == 3, "Offline refills")
 	_check(restored.consume(now + 650) and restored.next_use(0, now + 650) == 550, "Refill progress retained")
@@ -247,6 +252,16 @@ func _test_graphics() -> void:
 
 func _test_grid(game) -> void:
 	var race: Race = game.race
+	var timing = game.timing
+	_check(timing._ahead(0,1) and not timing._ahead(1,0), "Timing strip grid order")
+	race.rivals[1].progress = 1
+	_check(timing._ahead(1,0), "Timing strip overtake")
+	race.rivals[0].finished = true
+	race.rivals[0].finish_order = 1
+	race.rivals[1].finished = true
+	race.rivals[1].finish_order = 2
+	_check(timing._ahead(0,1), "Timing strip preserves finish order")
+	game._restart()
 	for wheel in race.player.model.wheels:
 		var outer: float = absf(wheel.position.x) + wheel.get_aabb().end.x
 		_check(outer <= 1.001 and outer >= 0.98, "Wheel width")
@@ -263,6 +278,9 @@ func _test_grid(game) -> void:
 		game._physics_process(DT)
 		if race.lights != previous:
 			transitions += 1
+			_check(game.circuit.start_lights.size()==5,"Five mounted clusters")
+			for j in 5:
+				_check((game.circuit.start_lights[j].albedo_color.r > 1.0) == (j < race.lights),"Gantry sync")
 			_check(game.sound.light.playing if race.lights else game.sound.go.playing, "Start cue")
 		if race.countdown == 0:
 			break

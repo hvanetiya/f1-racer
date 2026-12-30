@@ -14,7 +14,7 @@ const Route = preload("res://monza_route.gd")
 var save_path: String
 const PANEL := Color("#101823e8")
 const MUTED := Color("#c2ccd5")
-const ACCENT := Color("#ffca3e")
+const ACCENT := UI.ACCENT
 
 @onready var restart: Button = $Restart
 
@@ -32,6 +32,8 @@ const Graphics = preload("res://graphics.gd")
 var graphics: Graphics
 const Weekend = preload("res://weekend.gd")
 var weekend: Weekend
+const DRIVERS := ["SEN", "ITO", "REY", "KIM", "DAS"]
+var _order := [0,1,2,3,4]
 var _map := preload("res://approach_map.gd").new()
 var _background := _panel(PANEL)
 
@@ -132,8 +134,9 @@ func _time(seconds: float) -> String:
 
 
 func _text(pos: Vector2, value: String, font_size: int, color: Color) -> void:
-	draw_string_outline(ThemeDB.fallback_font, pos + Vector2.DOWN, value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 5, Color("#08101baf"))
-	draw_string(ThemeDB.fallback_font, pos, value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	var font := UI.DISPLAY if font_size >= 26 else UI.BODY
+	draw_string_outline(font, pos + Vector2.DOWN, value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 5, Color("#08101baf"))
+	draw_string(font, pos, value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 func _draw() -> void:
@@ -144,7 +147,7 @@ func _draw() -> void:
 		_text(Vector2(987, 107), "%s   /   %s   /   %d%%" % [reading, graphics.QUALITY[graphics.detail], roundi(100 * graphics.scale)], 16, Color.WHITE)
 	if weekend and not race.finished:
 		var label := "%s    /    %s" % [Weekend.WEATHER[weekend.forecast].to_upper(), Weekend.TYRES[weekend.tyre].to_upper()]
-		var width := ThemeDB.fallback_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+		var width := UI.BODY.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 		var x := roundi(size.x - 40 - width)
 		_text(Vector2(x, 674), label, 17, Color.WHITE)
 		draw_circle(Vector2(x - 20, 668), 10, Weekend.RINGS[weekend.tyre])
@@ -153,45 +156,39 @@ func _draw() -> void:
 	if race.finished or race.classifying:
 		_result(mid)
 	elif race.countdown > 0:
-		draw_style_box(_background, Rect2(mid - 145, 32, 290, 62))
-		for i in 5:
-			var on := i < race.lights
-			draw_circle(Vector2(mid + (i - 2) * 53, 63), 18, Color("#ff303c") if on else Color("#49505d"))
-		_text(Vector2(mid - 109, 125), "WAIT FOR LIGHTS OUT" if not race.jumped else "EARLY THROTTLE", 19, ACCENT)
+		if race.jumped:
+			_text(Vector2(mid - 84, 133), "EARLY THROTTLE", 20, ACCENT)
 	elif race.jumped and race.seconds < Race.LAUNCH_PENALTY:
-		_text(Vector2(mid - 134, 72), "JUMP START    −    %.1f s" % (Race.LAUNCH_PENALTY - race.seconds), 23, ACCENT)
+		_text(Vector2(mid - 112, 133), "JUMP START    −    %.1f s" % (Race.LAUNCH_PENALTY - race.seconds), 23, ACCENT)
 	elif race.seconds < 0.9:
-		_text(Vector2(mid - 34, 79), "GO", 42, ACCENT)
+		_text(Vector2(mid - 21, 140), "GO", 42, ACCENT)
 	elif race.guide and not overlay.visible and race.guide.current != Race.RacingGuide.CLEAR:
 		var braking := race.guide.current == Race.RacingGuide.BRAKE
 		draw_style_box(_background, Rect2(mid - 85, 32, 170, 52))
 		draw_rect(Rect2(mid - 73, 43, 6, 30), race.guide.current)
 		_text(Vector2(mid - 48, 67), "BRAKE" if braking else "LIFT OFF", 24, Color.WHITE)
-	if not race.finished and not race.classifying and race.countdown <= 0 and not overlay.visible:
+	if not race.finished and not race.classifying and race.seconds >= Race.LAUNCH_PENALTY and not overlay.visible:
 		_flags(mid)
 	# Keep the racing surface clear. A thin outline protects the type on sky.
-	_text(Vector2(34, 40), "POSITION", 14, Color.WHITE)
-	_text(Vector2(34, 85), "%d" % race.rank, 42, ACCENT)
-	_text(Vector2(65, 83), "/ %d" % Race.GRID_SIZE, 22, Color.WHITE)
-	draw_line(Vector2(123, 28), Vector2(123, 82), Color("#ffffffaa"), 2.0)
+	_tower()
 	_text(Vector2(144, 40), "LAP", 14, Color.WHITE)
 	_text(Vector2(144, 81), "%d / %d" % [clampi(lap, 1, race.laps), race.laps], 29, Color.WHITE)
 	_text(Vector2(246, 44), _time(elapsed), 24, Color.WHITE)
 	_text(Vector2(246, 75), "BEST   " + (_time(best) if best > 0 else "—"), 16, Color.WHITE)
 	if race.control.invalid and not race.finished:
-		_text(Vector2(34, 115), "LAP INVALID", 17, Color("#ff9572"))
+		_text(Vector2(150, 110), "LAP INVALID", 17, Color("#ff9572"))
 	elif last_invalid and elapsed < 5:
-		_text(Vector2(34, 115), "LAST LAP INVALID", 17, Color("#ff9572"))
+		_text(Vector2(150, 110), "LAST LAP INVALID", 17, Color("#ff9572"))
 	elif last_lap > 0 and elapsed < 5.0:
-		_text(Vector2(34, 115), "LAST LAP   " + _time(last_lap), 17, ACCENT if last_lap == best else Color.WHITE)
+		_text(Vector2(150, 110), "LAST LAP   " + _time(last_lap), 17, ACCENT if last_lap == best else Color.WHITE)
 	if race.control.penalty and not race.finished:
-		_text(Vector2(34, 142), "PENALTY    +%d s" % race.control.penalty, 17, ACCENT)
+		_text(Vector2(150, 135), "PENALTY    +%d s" % race.control.penalty, 17, ACCENT)
 	_map.render(self, race, race.progress)
 
 	var car := race.player
 	_text(Vector2(38, 659), "%03d" % roundi(car.velocity.length() * 3.6), 60, Color.WHITE)
-	_text(Vector2(160, 657), "km/h", 16, Color.WHITE)
-	_text(Vector2(229, 654), str(car.gear), 42, ACCENT)
+	_text(Vector2(129, 657), "km/h", 16, Color.WHITE)
+	_text(Vector2(216, 657), str(car.gear), 42, ACCENT)
 	for i in 16:
 		var lit := car.rpm / RaceCar.REDLINE > (i + 1) / 17.0
 		var color := Color("#ff543d") if i >= 13 else ACCENT
@@ -259,3 +256,29 @@ func _flags(mid: float) -> void:
 	if warning:
 		draw_colored_polygon(PackedVector2Array([p, p + Vector2(39, 0), p + Vector2(0, 25)]), Color.BLACK)
 	_text(Vector2(mid - 133, 139), text, 19, Color.WHITE)
+
+func _ahead(a: int,b: int) -> bool:
+	var first := race.rivals[a]
+	var second := race.rivals[b]
+	if first.finished != second.finished:
+		return first.finished
+	return first.finish_order < second.finish_order if first.finished else first.progress > second.progress
+
+
+func _tower() -> void:
+	_order.sort_custom(_ahead)
+	draw_rect(Rect2(24,23,106,38),UI.INK)
+	draw_texture_rect(UI.LOGO,Rect2(46,26,62,31),false)
+	var next := 0
+	for row in Race.GRID_SIZE:
+		var y := 62 + row*33
+		var human := row+1 == race.rank
+		var id: int = -1 if human else _order[next]
+		var paint := race.player_paint if human else race.rivals[id].paint
+		var ink := UI.INK if human else UI.WHITE
+		draw_rect(Rect2(24,y,106,32),UI.WHITE if human else PANEL)
+		draw_rect(Rect2(55,y+4,5,24),Race.Formula.PAINT[paint])
+		draw_string(UI.DISPLAY,Vector2(33,y+24),str(row+1),HORIZONTAL_ALIGNMENT_LEFT,-1,23,ink)
+		draw_string(UI.BODY,Vector2(68,y+23),"YOU" if human else DRIVERS[id],HORIZONTAL_ALIGNMENT_LEFT,-1,19,ink)
+		if not human:
+			next += 1

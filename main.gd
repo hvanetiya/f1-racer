@@ -110,6 +110,7 @@ func _restart() -> void:
 	_set_paused(false)
 	controls.reset()
 	race.reset()
+	circuit.set_lights(0)
 	sound.reset_grid()
 	circuit.distance = circuit.route.length + race.progress
 	circuit.check_rail(car, 0.0)
@@ -132,6 +133,7 @@ func _physics_process(delta: float) -> void:
 			return
 		if race.countdown > 0.0:
 			if race.tick_grid(delta, gas > 0):
+				circuit.set_lights(race.lights)
 				if race.countdown == 0:
 					if weekend and not weekend.consume(int(Time.get_unix_time_from_system())):
 						exit_requested.emit()

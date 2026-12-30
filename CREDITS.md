@@ -35,3 +35,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Interface
+
+The FS mark, launcher icon and paddock scene were designed for Formula Sprint.
+[Barlow SemiBold](https://github.com/google/fonts/tree/main/ofl/barlow) and
+[Barlow Condensed Bold Italic](https://github.com/google/fonts/tree/main/ofl/barlowcondensed)
+are copyright 2017 The Barlow Project Authors. Both are bundled under the SIL
+Open Font License 1.1 with the complete notices in `branding/`.

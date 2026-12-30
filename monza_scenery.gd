@@ -185,6 +185,7 @@ func landmarks(parent: Node3D, route: Route) -> void:
 
 func _label(parent: Node3D, text: String, pos: Vector3, axes: Basis, color: Color, scale: float) -> void:
 	var label := Label3D.new()
+	label.font = preload("res://race_button.gd").DISPLAY
 	label.text = text
 	label.transform = Transform3D(axes, pos)
 	label.font_size = 60
@@ -219,7 +220,23 @@ func _finish(parent: Node3D, route: Route) -> void:
 	g.box(Vector3(0, 6.38, 0), Vector3(24.6, 2.28, 0.7), DARK)
 	g.box(Vector3(0, 7.55, 0), Vector3(24.65, 0.15, 0.77), RED)
 	g.box(Vector3(0, 5.22, 0), Vector3(24.65, 0.12, 0.77), SILVER)
-	_label(parent, route.title.to_upper(), Vector3(0, 6.38, 0.38), Basis.IDENTITY, WHITE, 0.025 if route.title.length() > 10 else 0.031)
+	_label(parent, route.title.to_upper(), Vector3(-5.75,6.38,0.40), Basis.IDENTITY, WHITE, 0.014)
+	_label(parent, "FORMULA SPRINT", Vector3(5.75,6.38,0.40), Basis.IDENTITY, WHITE, 0.014)
+	# The five lamp clusters stay mounted on the timing gantry all race.
+	g.box(Vector3(0,6.36,0.43),Vector3(5.9,2.18,0.2),Color("#05070b"))
+	for i in 5:
+		var bulbs := Geometry.new()
+		for y in [5.89,6.84]:
+			var p := Vector3((i-2)*1.14,y,0.57)
+			g.tube(p,p+Vector3.BACK*0.095,0.47,0.46,Color("#354050"),24)
+			bulbs.tube(p+Vector3.BACK*0.1,p+Vector3.BACK*0.16,0.4,0.4,Color.WHITE,24)
+		var lens := StandardMaterial3D.new()
+		lens.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		lens.albedo_color = Color("#32161d")
+		var lamp := bulbs.bake(parent,"StartLamp%d" % i,lens)
+		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lamp.visibility_range_end = 260
+		parent.start_lights.append(lens)
 	g.bake(parent, "TimingLine")
 
 

@@ -15,6 +15,8 @@ const REACTION := [0.245, 0.280, 0.265, 0.305, 0.290] # Seconds after lights out
 
 class Rival:
 	var visual: Formula
+	var paint := 0
+	var finish_order := 0
 	var speed := 0.0
 	var pace := 1.0
 	var progress := 0.0
@@ -60,6 +62,7 @@ var _lane := 0.0
 var _last_distance := 0.0
 var rival_grip := 1.0
 var player_paint := 0
+var _finish_count := 0
 var rival_tyre := 1
 var rival_speed: PackedFloat32Array
 var line: RacingLine
@@ -85,7 +88,8 @@ func setup(path: Route, car: RaceCar, plan: RacingLine) -> void:
 		var ai := Rival.new()
 		ai.visual = Formula.new()
 		add_child(ai.visual)
-		ai.visual.build(RaceCar.FRONT_ARM, RaceCar.REAR_ARM, RaceCar.WHEEL_RADIUS, 0 if i + 1 == player_paint else i + 1)
+		ai.paint = 0 if i + 1 == player_paint else i + 1
+		ai.visual.build(RaceCar.FRONT_ARM, RaceCar.REAR_ARM, RaceCar.WHEEL_RADIUS, ai.paint)
 		ai.visual.set_compound(rival_tyre)
 		rivals.append(ai)
 	reset()
@@ -182,6 +186,7 @@ func launch_power() -> float:
 
 func reset() -> void:
 	control = Rules.new()
+	_finish_count = 0
 	retired = false
 	classifying = false
 	adjustment_left = 0
@@ -212,6 +217,7 @@ func reset() -> void:
 		ai.avoiding = false
 		ai.reaction = REACTION[i] + [0.07, 0.0, -0.04][difficulty]
 		ai.finished = false
+		ai.finish_order = 0
 		ai.braking = false
 		ai.lateral_speed = 0.0
 		ai.steer = 0.0
@@ -383,6 +389,8 @@ func _drive(ai: Rival, delta: float) -> void:
 	ai.progress = clampf(ai.progress, start, start + along * delta / arc)
 	if ai.progress >= route.length * laps:
 		ai.finished = true
+		_finish_count += 1
+		ai.finish_order = _finish_count
 		ai.visual.hide()
 		return
 	_pose(ai, delta, previous_speed)

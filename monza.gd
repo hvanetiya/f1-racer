@@ -259,3 +259,11 @@ func _grain(random: RandomNumberGenerator) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_texture = ImageTexture.create_from_image(image)
 	return material
+
+
+var start_lights: Array[StandardMaterial3D] = []
+
+
+func set_lights(count: int) -> void:
+	for i in start_lights.size():
+		start_lights[i].albedo_color = Color(2.8,0.012,0.006,1) if i < count else Color("#32161d")

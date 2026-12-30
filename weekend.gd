@@ -19,7 +19,6 @@ const GRIP := [
 var save_path := "user://garage.cfg"
 var paint := 0
 var tyre := 1
-var mode := 0 # Auto or a fixed condition, indexed from 1.
 var forecast := 0
 var _roll := randf()
 var _full_at: Array[int] = [0, 0, 0, 0]
@@ -31,7 +30,6 @@ func load_settings() -> void:
 		return
 	paint = clampi(int(cfg.get_value("car", "paint", 0)), 0, COLOURS.size() - 1)
 	tyre = clampi(int(cfg.get_value("car", "tyre", 1)), 0, TYRES.size() - 1)
-	mode = clampi(int(cfg.get_value("race", "weather", 0)), 0, WEATHER.size())
 	var now := int(Time.get_unix_time_from_system())
 	for i in TYRES.size():
 		_full_at[i] = clampi(int(cfg.get_value("refill", TYRES[i], 0)), 0, now + SETS * REFILL)
@@ -43,7 +41,6 @@ func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("car", "paint", paint)
 	cfg.set_value("car", "tyre", tyre)
-	cfg.set_value("race", "weather", mode)
 	for i in TYRES.size():
 		cfg.set_value("refill", TYRES[i], _full_at[i])
 	if cfg.save(save_path) != OK:
@@ -54,9 +51,7 @@ func predict(track: int, reroll := false) -> void:
 	if reroll:
 		_roll = randf()
 	# Keep the forecast stable while browsing the menu and restarting.
-	if mode > 0:
-		forecast = mode - 1
-	elif _roll * 100 < RAIN_CHANCE[track]:
+	if _roll * 100 < RAIN_CHANCE[track]:
 		forecast = RAIN
 	elif _roll < 0.58:
 		forecast = 1

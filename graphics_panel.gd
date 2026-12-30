@@ -44,7 +44,7 @@ func close() -> void:
 
 
 func _text(x: int, y: int, msg: String, font_size := 18, color := UI.WHITE, width := -1) -> void:
-	draw_string(ThemeDB.fallback_font, Vector2(x, y), msg, HORIZONTAL_ALIGNMENT_LEFT, width, font_size, color)
+	draw_string(UI.DISPLAY if font_size >= 32 else UI.BODY, Vector2(x, y), msg, HORIZONTAL_ALIGNMENT_LEFT, width, font_size, color)
 
 
 func _draw() -> void:
@@ -70,7 +70,7 @@ func _draw() -> void:
 	for i in names.size():
 		_text(864, 235 + i*87, names[i], 14, MUTED)
 		var font_size := 18
-		while font_size > 13 and ThemeDB.fallback_font.get_string_size(fields[i], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > 338:
+		while font_size > 13 and UI.BODY.get_string_size(fields[i], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > 338:
 			font_size -= 1
 		_text(864, 265 + i*87, fields[i], font_size, UI.WHITE, 338)
 	draw_line(Vector2(864, 475), Vector2(1198, 475), Color("#384353"))

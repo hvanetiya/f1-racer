@@ -119,7 +119,7 @@ func _gui_input(event: InputEvent) -> void:
 
 func _text(x: float, y: float, label: String, size_px: int, color := UI.WHITE, width := -1.0) -> void:
 	var alignment := HORIZONTAL_ALIGNMENT_CENTER if width > 0 else HORIZONTAL_ALIGNMENT_LEFT
-	draw_string(ThemeDB.fallback_font, Vector2(x, y), label, alignment, width, size_px, color)
+	draw_string(UI.DISPLAY if size_px >= 32 else UI.BODY, Vector2(x, y), label, alignment, width, size_px, color)
 
 
 func _draw() -> void:
