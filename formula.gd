@@ -86,14 +86,8 @@ func _generate(front: float, rear: float, radius: float) -> void:
 	var trim := Geometry.new()
 	var lights := Geometry.new()
 	g.project_faces = true
-	g.box(Vector3(0, 0.114, 0.28), Vector3(1.64, 0.06, 2.6), BLACK)
-	# Cross sections from nose cone to gearbox, with a separate airbox spine.
-	_loft(trim, [
-		[-2.82, 0.18, 0.23, 0.055], [-2.73, 0.13, 0.29, 0.105],
-		[-2.17, 0.16, 0.41, 0.15], [-1.63, 0.21, 0.51, 0.205],
-		[-1.04, 0.13, 0.57, 0.27], [-0.59, 0.12, 0.63, 0.34],
-		[0.20, 0.12, 0.65, 0.38], [0.85, 0.12, 0.56, 0.33],
-		[1.62, 0.14, 0.44, 0.23], [2.13, 0.20, 0.42, 0.14]], CARBON)
+	_monocoque(g,trim)
+	_front_wing(g,trim)
 	_loft(trim, [[0.16, 0.47, 0.93, 0.13], [0.32, 0.39, 1.075, 0.195],
 		[0.62, 0.35, 1.01, 0.19], [1.12, 0.29, 0.77, 0.17],
 		[1.7, 0.29, 0.57, 0.124], [1.99, 0.31, 0.50, 0.105]], SATIN)
@@ -132,55 +126,46 @@ func _generate(front: float, rear: float, radius: float) -> void:
 			g.tube(last, next, 0.026, 0.026, CARBON)
 			last = next
 		g.tube(last, Vector3(x * 0.23, 0.61, 0.24), 0.03, 0.055, CARBON)
-		g.tube(Vector3(x * 0.28, 0.54, -0.59), Vector3(x * 0.59, 0.64, -0.54), 0.019, 0.016, CARBON)
+		g.tube(Vector3(x * 0.25, 0.54, -0.59), Vector3(x * 0.59, 0.64, -0.54), 0.019, 0.016, CARBON)
 		_loft(trim, [[-0.61, 0.62, 0.66, 0.052], [-0.526, 0.593, 0.68, 0.11]], Color.WHITE, x * 0.585)
 		g.box(Vector3(x * 0.585, 0.636, -0.521), Vector3(0.145, 0.046, 0.012), STEEL)
-		# Undercut sidepods, painted intake lips, cooling louvres and floor edges.
-		_loft(trim, [[-0.55, 0.305, 0.555, 0.255], [-0.39, 0.22, 0.586, 0.32],
-			[0.04, 0.14, 0.565, 0.35], [0.47, 0.14, 0.475, 0.31],
-			[0.93, 0.14, 0.31, 0.205], [1.32, 0.141, 0.204, 0.085]], CARBON, x * 0.495)
-		_loft(trim, [[-0.58, 0.324, 0.56, 0.26], [-0.44, 0.314, 0.583, 0.313]], Color.WHITE, x * 0.495)
-		_loft(g, [[-0.59, 0.35, 0.528, 0.23], [-0.55, 0.35, 0.53, 0.24]], BLACK, x * 0.495)
-		for slot in 8:
-			var z := -0.27 + slot * 0.084
-			g.box(Vector3(0.524*x, 0.58 - slot * 0.009, z), Vector3(0.258, 0.015, 0.043), BLACK, Basis(Vector3.RIGHT, -0.24))
-		# Swept twin ribbons follow the actual sidepod sections.
-		var shoulder := [[-0.58,0.442,0.118,0.26],[-0.44,0.449,0.135,0.313],
-			[-0.39,0.403,0.183,0.32],[0.04,0.353,0.213,0.35],
-			[0.47,0.308,0.168,0.31],[0.93,0.225,0.085,0.205],[1.32,0.173,0.032,0.085]]
-		for band in 2:
-			var prev_a := Vector3.ZERO
-			var prev_b := Vector3.ZERO
-			for j in shoulder.size():
-				var row: Array = shoulder[j]
-				var angle := 0.05 + 0.17*j + band*0.36
-				var arc := (0.28 if band==0 else 0.10)*(1.0-j*0.08)
-				var a := Vector3(x*(0.495+(row[3]+0.008)*cos(angle)),row[1]+row[2]*sin(angle),row[0])
-				var b := Vector3(x*(0.495+(row[3]+0.008)*cos(angle+arc)),row[1]+row[2]*sin(angle+arc),row[0])
-				if j:
-					var ink := ICE if band==0 else AMBER
-					if x>0:
-						g.quad(prev_a,prev_b,b,a,ink)
-					else:
-						g.quad(prev_a,a,b,prev_b,ink)
-				prev_a = a
-				prev_b = b
-		g.tube(Vector3(x*0.06,0.30,-2.72),Vector3(x*0.126,0.55,-1.14),0.014,0.013,AMBER)
+		_sidepod(g,trim,x)
 		g.tube(Vector3(x*0.115,0.525,1.8),Vector3(x*0.55,0.25,2.0),0.024,0.017,STEEL)
 		g.tube(Vector3(x*0.11,0.275,2.04),Vector3(x*0.28,0.73,2.08),0.024,0.016,EDGE)
 		lights.box(Vector3(x*0.73,0.831,2.35),Vector3(0.046,0.29,0.015),Color.WHITE)
-		g.box(Vector3(x * 0.808, 0.161, 0.13), Vector3(0.028, 0.09, 2.3), EDGE)
-		trim.box(Vector3(x * 0.816, 0.204, 0.14), Vector3(0.018, 0.012, 2.25), Color.WHITE)
-		for z in [-front, rear]:
-			for arm in [-0.36, 0.36]:
-				g.tube(Vector3(0.17*x, 0.47, z+arm), Vector3(0.80*x, 0.42, z), 0.03, 0.021, SATIN)
-				g.tube(Vector3(0.17*x, 0.21, z+arm), Vector3(0.80*x, 0.23, z), 0.034, 0.022, BLACK)
-			g.tube(Vector3(0.16*x, 0.56, z), Vector3(0.81*x, 0.22, z), 0.024, 0.017, STEEL)
-		trim.tube(Vector3(0.035*x, 0.288, -2.7), Vector3(0.084*x, 0.514, -1.27), 0.012, 0.02, Color.WHITE)
-		g.box(Vector3(0.083*x, 0.186, -2.69), Vector3(0.032, 0.13, 0.146), SATIN)
+		# The front wishbones mount to the raised keel, the rear to the gearbox.
+		for z in [-front,rear]:
+			var high := 0.396 if z<0 else 0.357
+			var low := 0.318 if z<0 else 0.206
+			for arm in [-0.33,0.33]:
+				g.tube(Vector3(0.092*x,high,z+arm),Vector3(0.736*x,0.447,z),0.024,0.018,CARBON)
+				g.tube(Vector3(0.083*x,low,z+arm),Vector3(0.736*x,0.235,z),0.022,0.016,BLACK)
+			g.tube(Vector3(0.125*x,high+0.043,z),Vector3(0.732*x,0.228,z),0.017,0.013,EDGE)
+		# Carbon wheel deflectors arch above the inboard tyre shoulders.
+		var hub := Vector3(0.656*x,radius,-front)
+		g.tube(hub,hub+Vector3(0,0.373,0),0.022,0.012,BLACK)
+		for i in range(-5,5):
+			var a := hub+Vector3.UP.rotated(Vector3.RIGHT,i*0.135)*0.392
+			var b := hub+Vector3.UP.rotated(Vector3.RIGHT,(i+1)*0.135)*0.392
+			var lip := Vector3(0.074*x,0,0)
+			if side>0:
+				g.quad(a,b,b+lip,a+lip,CARBON)
+			else:
+				g.quad(a,a+lip,b+lip,b,CARBON)
+			g.tube(a,b,0.011,0.011,EDGE,6)
 		# Rear wing pylons, upper light strips, wing fences and diffuser vanes.
 		g.tube(Vector3(0.14*x, 0.27, 1.76), Vector3(0.14*x, 0.83, 2.13), 0.042, 0.028, BLACK)
-		trim.box(Vector3(x * 0.73, 0.797, 2.069), Vector3(0.043, 0.452, 0.51), SATIN, Basis(Vector3.RIGHT, -0.12))
+		var fence := []
+		for row in [[1.788,0.76,0.83],[1.82,0.715,0.92],[1.91,0.643,1.006],
+				[2.06,0.592,1.045],[2.247,0.582,1.071],[2.34,0.638,1.047]]:
+			var ring := PackedVector3Array()
+			for i in 12:
+				var v := Vector2.from_angle(TAU*i/12)
+				ring.append(Vector3(0.73*x+0.022*signf(v.x)*sqrt(absf(v.x)),lerpf(row[1],row[2],v.y*0.5+0.5),row[0]))
+			fence.append(ring)
+		_shell(trim,fence,Color.WHITE)
+		for i in range(1,fence.size()):
+			g.tube(fence[i-1][3],fence[i][3],0.009,0.009,AMBER,6)
 		for led in 4:
 			g.box(Vector3(x*0.73,0.73+led*0.067,2.361),Vector3(0.048,0.011,0.009),BLACK)
 		# Carbon endplate slots, half-shafts and lower rear suspension.
@@ -190,16 +175,11 @@ func _generate(front: float, rear: float, radius: float) -> void:
 		g.tube(Vector3(x * 0.142, 0.324, 2.07), Vector3(x * 0.629, 0.305, rear), 0.039, 0.018, BLACK)
 		g.box(Vector3(x * 0.545, 0.204, 2.019), Vector3(0.088, 0.019, 0.46), SATIN, Basis(Vector3.RIGHT, -0.22))
 		trim.box(Vector3(x * 0.492, 0.212, 2.182), Vector3(0.245, 0.014, 0.021), Color.WHITE)
-		g.box(Vector3(x * 0.73, 1.036, 2.045), Vector3(0.056, 0.033, 0.51), AMBER, Basis(Vector3.RIGHT, -0.12))
-		g.box(Vector3(x * 1.042, 0.176, -2.563), Vector3(0.032, 0.22, 0.587), CARBON)
-		g.box(Vector3(x * 1.042, 0.287, -2.56), Vector3(0.04, 0.027, 0.58), AMBER)
 		for j in 4:
 			g.box(Vector3(x*(0.17+j*0.132), 0.143, 1.96), Vector3(0.018, 0.187, 0.60), EDGE)
 	_wing(g, trim, 0.73, 2.014, 0.705, 0.37, 0.087)
 	_flap(g, trim)
 	_wing(g, trim, 0.685, 1.975, 0.431, 0.243, 0.045)
-	for blade in 4:
-		_wing(g, trim, 1.042, -2.755 + 0.135 * blade, 0.105 + 0.038 * blade, 0.204, 0.028)
 	g.box(Vector3(0, 0.94, 2.13), Vector3(0.076, 0.073, 0.24), EDGE)
 	g.box(Vector3(0, 0.173, 1.88), Vector3(1.28, 0.052, 0.76), BLACK, Basis(Vector3.RIGHT, -0.16))
 	g.tube(Vector3(0, 0.46, 1.65), Vector3(0, 0.48, 2.16), 0.101, 0.084, STEEL, 16)
@@ -220,6 +200,180 @@ func _generate(front: float, rear: float, radius: float) -> void:
 	_lights = lights.mesh()
 	_build_tyres(radius, 1)
 	_shadow = _contact_patch(front, rear)
+
+
+# Stitch counterclockwise XY sections along Z. Share normals around the
+# perimeter and along the taper, keeping the intake and tail caps sharp.
+func _shell(part: Geometry, sections: Array, ink: Color, close_front := true) -> void:
+	var normals := []
+	var n: int = sections[0].size()
+	for j in sections.size():
+		var ring: PackedVector3Array = sections[j]
+		var ns := PackedVector3Array()
+		for i in n:
+			var across := ring[(i+1)%n]-ring[i-1]
+			var along: Vector3 = sections[mini(j+1,sections.size()-1)][i]-sections[maxi(0,j-1)][i]
+			ns.append(across.cross(along).normalized())
+		normals.append(ns)
+		if j == 0 or j == sections.size()-1:
+			var centre := Vector3.ZERO
+			for point in ring:
+				centre += point/n
+			for i in n:
+				if j:
+					part.triangle(centre,ring[i-1],ring[i],ink)
+				elif close_front:
+					part.triangle(centre,ring[i],ring[i-1],ink)
+		if not j:
+			continue
+		for i in n:
+			for k in [0,2,1,0,3,2]:
+				var row := j-1 if k<2 else j
+				var col := i-1 if k in [0,3] else i
+				var v: Vector3 = sections[row][col]
+				part.surface.set_color(ink)
+				part.surface.set_normal(normals[row][col])
+				part.surface.set_uv(Vector2(v.z,v.x+v.y))
+				part.surface.add_vertex(v)
+
+
+func _monocoque(g: Geometry, trim: Geometry) -> void:
+	var sections := []
+	# Nose tip, raised keel, front bulkhead, cockpit shoulders and gearbox.
+	for row in [[-2.91,0.154,0.193,0.057],[-2.875,0.115,0.225,0.098],
+			[-2.78,0.109,0.261,0.121],[-2.55,0.168,0.324,0.131],
+			[-2.20,0.246,0.424,0.153],[-1.87,0.29,0.51,0.182],
+			[-1.54,0.255,0.563,0.218],[-1.24,0.155,0.591,0.261],
+			[-0.96,0.113,0.607,0.302],[-0.59,0.113,0.635,0.342],
+			[-0.19,0.113,0.614,0.375],[0.17,0.113,0.66,0.382],
+			[0.55,0.113,0.64,0.37],[1.08,0.113,0.51,0.301],
+			[1.58,0.142,0.46,0.215],[2.13,0.20,0.42,0.14]]:
+		var ring := PackedVector3Array()
+		for i in 24:
+			var unit := Vector2.from_angle(TAU*i/24)
+			var y := signf(unit.y)*pow(absf(unit.y),0.65)
+			var x := signf(unit.x)*pow(absf(unit.x),0.58)*(0.90+0.1*y)
+			ring.append(Vector3(x*row[3],lerpf(row[1],row[2],0.5+0.5*y),row[0]))
+		sections.append(ring)
+	_shell(trim,sections,Color.WHITE)
+	# Thin raised floor with a swept leading edge and tapered diffuser throat.
+	for side in [-1.0,1.0]:
+		var last := Vector3.ZERO
+		for row in [[-1.27,0.22],[-1.06,0.57],[-0.86,0.91],[-0.5,0.93],
+				[0.22,0.892],[0.80,0.875],[1.18,0.865],[1.34,0.534],[1.72,0.50]]:
+			var edge := Vector3(row[1]*side,0.125,row[0])
+			if last != Vector3.ZERO:
+				var a := Vector3(0,last.y,last.z)
+				var b := Vector3(0,edge.y,edge.z)
+				var down := Vector3.DOWN*0.043
+				if side>0:
+					g.quad(a,b,edge,last,CARBON)
+					g.quad(last,edge,edge+down,last+down,EDGE)
+					g.quad(last+down,edge+down,b+down,a+down,BLACK)
+				else:
+					g.quad(a,last,edge,b,CARBON)
+					g.quad(last,last+down,edge+down,edge,EDGE)
+					g.quad(a+down,b+down,edge+down,last+down,BLACK)
+				g.tube(last,edge,0.012,0.012,SATIN,6)
+			last = edge
+		for i in 3:
+			var root := Vector3(side*(0.48+0.135*i),0.125,-1.0+0.08*i)
+			var upper := root+Vector3(0.065*side,0.131,0.26)
+			var back := root+Vector3(0.123*side,0,0.52)
+			var mid := upper+Vector3(0.042*side,-0.045,0.151)
+			g.quad(root,upper,mid,back,CARBON)
+			g.quad(back,mid,upper,root,CARBON)
+			g.tube(root,upper,0.008,0.009,EDGE,6)
+			g.tube(upper,mid,0.009,0.005,EDGE,6)
+		# Wrap the cockpit rim around the helmet rather than crossing the visor.
+		g.tube(Vector3(0.22*side,0.61,-0.58),Vector3(0.292*side,0.656,-0.26),0.021,0.033,BLACK)
+		g.tube(Vector3(0.292*side,0.656,-0.26),Vector3(0.256*side,0.71,0.16),0.033,0.051,BLACK)
+
+
+func _sidepod(g: Geometry, trim: Geometry, side: float) -> void:
+	# Broad shoulder above a deep undercut. The shell narrows behind the radiators.
+	var profile := [Vector2(1,0.69),Vector2(0.994,0.85),Vector2(0.94,0.96),
+		Vector2(0.80,1),Vector2(0.49,0.96),Vector2(0.21,0.98),Vector2(0,0.88),
+		Vector2(0,0.04),Vector2(0.32,0),Vector2(0.49,0.05),Vector2(0.59,0.25),
+		Vector2(0.76,0.44),Vector2(0.94,0.55)]
+	var sections := []
+	for row in [[-0.636,0.773,0.37,0.562],[-0.57,0.825,0.291,0.601],
+			[-0.43,0.875,0.187,0.616],[-0.15,0.89,0.13,0.605],
+			[0.16,0.844,0.12,0.547],[0.50,0.751,0.12,0.424],
+			[0.83,0.606,0.12,0.307],[1.13,0.48,0.12,0.232],[1.41,0.369,0.12,0.188]]:
+		var ring := PackedVector3Array()
+		for pt in profile:
+			ring.append(Vector3(side*lerpf(0.212,row[1],pt.x),lerpf(row[2],row[3],pt.y),row[0]))
+		if side<0:
+			ring.reverse()
+		sections.append(ring)
+	_shell(trim,sections,Color.WHITE,false)
+	var rim: PackedVector3Array = sections[0]
+	var centre := Vector3(side*0.51,0.494,-0.636)
+	for i in rim.size():
+		var a := rim[i-1]
+		var b := rim[i]
+		var c := b.lerp(centre,0.21)
+		var d := a.lerp(centre,0.21)
+		var back := Vector3.BACK*0.089
+		trim.quad(b,a,d,c,Color.WHITE)
+		g.quad(c,d,d+back,c+back,SATIN)
+		g.triangle(centre+back,c+back,d+back,BLACK)
+	for i in 7:
+		var z := -0.37+0.075*i
+		var y := 0.606-0.03*maxf(z+0.37,0)-0.16*maxf(z+0.15,0)
+		g.box(Vector3(0.471*side,y,z),Vector3(0.181,0.012,0.036),BLACK,Basis(Vector3.RIGHT,0.22))
+	# A narrow outboard lip following the shoulder back to the rear axle.
+	var idx := 2 if side>0 else profile.size()-3
+	for j in range(1,sections.size()):
+		g.tube(sections[j-1][idx],sections[j][idx],0.009,0.009,ICE,6)
+
+
+func _front_wing(g: Geometry, trim: Geometry) -> void:
+	# Different chord, camber and incidence for the main plane and slotted flaps.
+	for blade in 4:
+		var last := PackedVector3Array()
+		for i in range(-20,21):
+			var u := absf(i/20.0)
+			var shoulder := sin(PI*pow(u,1.26))
+			var tip := smoothstep(0.78,1.0,u)
+			var chord: float = [0.214,0.137,0.117,0.102][blade]*(1.0-0.20*tip)
+			var rise: float = [0.042,0.058,0.062,0.066][blade]*(0.68+0.40*shoulder-0.27*tip)
+			var z: float = [-2.961,-2.768,-2.65,-2.548][blade]+0.134*u*u-0.076*tip
+			var y := 0.089+0.039*shoulder+0.039*tip+blade*(0.046+0.021*shoulder-0.013*tip)
+			var ring := PackedVector3Array()
+			for p in [Vector2(0,0),Vector2(0.05,0.26),Vector2(0.24,0.42),
+					Vector2(0.75,0.79),Vector2(1,1),Vector2(1,0.84),
+					Vector2(0.70,0.52),Vector2(0.24,-0.05),Vector2(0.04,-0.13)]:
+				ring.append(Vector3(i*0.052,y+p.y*rise,z+p.x*chord))
+			if i>-20:
+				for j in ring.size():
+					var part := trim if blade==3 or (blade==0 and j==1) else g
+					part.quad(last[j-1],last[j],ring[j],ring[j-1],SATIN if j in [1,4] else CARBON)
+				if blade==3:
+					g.tube(last[4],ring[4],0.006,0.006,AMBER,6)
+			last = ring
+	for side in [-1.0,1.0]:
+		# Sculpted endplates with rounded leading shoulders and a rolled foot.
+		var sections := []
+		for row in [[-2.915,0.109,0.137],[-2.888,0.081,0.195],[-2.808,0.073,0.273],
+				[-2.693,0.072,0.332],[-2.548,0.066,0.35],[-2.409,0.064,0.306],
+				[-2.38,0.066,0.247]]:
+			var ring := PackedVector3Array()
+			for pt in [Vector2(0.013,0),Vector2(0.016,0.1),Vector2(0.012,0.86),
+					Vector2(0.006,1),Vector2(-0.008,1),Vector2(-0.016,0.87),
+					Vector2(-0.02,0.17),Vector2(-0.067,0.055),Vector2(-0.072,0)]:
+				ring.append(Vector3((1.04+pt.x)*side,lerpf(row[1],row[2],pt.y),row[0]))
+			if side<0:
+				ring.reverse()
+			sections.append(ring)
+		_shell(g,sections,CARBON)
+		var idx := 3 if side>0 else 5
+		for i in range(1,sections.size()):
+			trim.tube(sections[i-1][idx],sections[i][idx],0.011,0.011,Color.WHITE,6)
+		for at in [0.42,0.78]:
+			var base := Vector3(side*at,0.147,-2.75+0.1*at)
+			g.tube(base,base+Vector3(0,0.173,0.24),0.009,0.009,STEEL,6)
 
 
 func _weave() -> ImageTexture:

@@ -20,16 +20,28 @@ func _ready() -> void:
 	_car.build(RaceCar.FRONT_ARM, RaceCar.REAR_ARM, RaceCar.WHEEL_RADIUS)
 	var camera := Camera3D.new()
 	add_child(camera)
-	camera.position = Vector3(-6.6, 2.12, -5.8)
-	camera.look_at(Vector3(0, 0.73, 0))
-	camera.fov = 28
+	camera.position = Vector3(-6.0, 2.55, -6.3)
+	camera.look_at(Vector3(0, 0.58, -0.24))
+	camera.fov = 27
 	var env := Environment.new()
 	camera.environment = env
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("#101723")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#cfddff")
-	env.ambient_light_energy = 0.64
+	env.ambient_light_energy = 0.52
+	# Reflect the bright overhead panels without a real-time reflection probe.
+	var studio := PanoramaSkyMaterial.new()
+	var panorama := Image.create(256,128,false,Image.FORMAT_RGB8)
+	panorama.fill(Color("#283348"))
+	for y in [18,36,51]:
+		for x in range(0,256,64):
+			panorama.fill_rect(Rect2i(x+6,y,52,6),Color("#eaf4ff"))
+	panorama.generate_mipmaps()
+	studio.panorama = ImageTexture.create_from_image(panorama)
+	env.sky = Sky.new()
+	env.sky.sky_material = studio
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	for angle in [-43, 132]:
 		var lamp := DirectionalLight3D.new()
 		lamp.rotation_degrees = Vector3(-52, angle, 0)
