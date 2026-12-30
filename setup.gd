@@ -12,6 +12,8 @@ const COUNTRIES := ["ITALY", "MEXICO", "BRAZIL", "UNITED STATES", "JAPAN", "AUST
 var garage := preload("res://garage.gd").new()
 const Goal = preload("res://challenge.gd")
 var mode := Goal.GP
+var stages := [1,1,1,1,1,1]
+var _selectors := {}
 var _records := ConfigFile.new()
 enum { PADDOCK, MODES, EVENT, GRID, LOADING }
 var page := PADDOCK
@@ -65,8 +67,12 @@ func _ready() -> void:
 	add_child(panel)
 	_summary()
 	_button(PADDOCK,"CHOOSE MODE     ›",Rect2(870,614,360,68),_page.bind(MODES),21).highlight(true)
-	for i in 4:
-		_button(MODES,"SET UP    ›" if i==0 else "PLAY    ›",Rect2(1020,147+i*111,193,64),_choose.bind(i),20).highlight(i==Goal.RUSH)
+	for i in Goal.TITLES.size():
+		if i not in [Goal.GP,Goal.RUSH]:
+			_selectors[i] = [
+				_button(MODES,"<",Rect2(803,134+i*79,54,59),_stage.bind(i,-1),23),
+				_button(MODES,">",Rect2(946,134+i*79,54,59),_stage.bind(i,1),23)]
+		_button(MODES,"SET UP    ›" if i==0 else "PLAY    ›",Rect2(1020,134+i*79,193,59),_choose.bind(i),20).highlight(i==Goal.RUSH)
 	_button(MODES,"‹    PADDOCK",Rect2(50,614,220,68),back)
 	_button(EVENT,"−",Rect2(780,290,72,57),_adjust.bind(-1),28)
 	_button(EVENT,"+",Rect2(1136,290,72,57),_adjust.bind(1),26)
@@ -100,8 +106,11 @@ func _page(index: int) -> void:
 		for b in _groups[i]:
 			b.visible = i == page
 	set_process(page == GRID)
-	if page == MODES and not garage.config.save_path.is_empty():
-		_records.load("user://challenges.cfg")
+	if page == MODES:
+		if not garage.config.save_path.is_empty():
+			_records.load("user://challenges.cfg")
+		for id in _selectors:
+			_stage(id,Goal.LEVELS)
 	if page == GRID:
 		_refresh_tyres()
 	queue_redraw()
@@ -171,6 +180,16 @@ func _refresh_tyres() -> void:
 	queue_redraw()
 
 
+func _stage(id: int, change: int) -> void:
+	var goal := Goal.new()
+	goal.mode = id
+	var limit := goal.available(_records)
+	stages[id] = clampi(stages[id]+change,1,limit)
+	_selectors[id][0].disabled = stages[id]==1
+	_selectors[id][1].disabled = stages[id]==limit
+	queue_redraw()
+
+
 func _choose(index: int) -> void:
 	mode = index
 	if mode == Goal.GP:
@@ -228,22 +247,27 @@ func _draw() -> void:
 		_text(51,340,"LIVERY     /     "+cfg.COLOURS[cfg.paint].to_upper(),19)
 		_text(50,655,"Tilt to steer     /     Right for gas     /     Left to brake",18,MUTED)
 	elif page == MODES:
-		for i in 4:
-			var y := 128+i*111
-			var tint: Color = [UI.ACCENT,Color("#ffd450"),Color("#53e5af"),Color("#50e6ff")][i]
-			draw_rect(Rect2(50,y,1180,101),Color("#192132") if i!=3 else Color("#221936"))
-			draw_rect(Rect2(50,y,6,101),tint)
-			_text(78,y+46,Goal.TITLES[i].to_upper(),35)
-			_text(80,y+78,Goal.VENUES[i],16,tint)
-			if i in [1,2]:
-				var earned := clampi(_records.get_value("medals",Goal.TITLES[i],0),0,3)
+		var goal := Goal.new()
+		for i in Goal.TITLES.size():
+			goal.mode = i
+			goal.level = stages[i]
+			var y := 127+i*79
+			var tint := Color(["ff673a","ffd450","53e5af","50e6ff","fd9c75","c9acff"][i])
+			draw_rect(Rect2(50,y,1180,73),Color("#192132") if i!=3 else Color("#182939"))
+			draw_rect(Rect2(50,y,6,73),tint)
+			_text(73,y+34,Goal.TITLES[i].to_upper(),29)
+			_text(74,y+58,Goal.VENUES[i],15,tint)
+			var task: String = Goal.TASKS[i]
+			if i == Goal.KNOCKOUT:
+				task = "Last place drops out every %d seconds." % goal.cut()
+			_text(280,y+31 if goal.mission() else y+44,task,18)
+			if goal.mission():
+				_text(280,y+58,goal.criteria(),16,tint)
+				_text(870,y+32,"LV %d / 5" % goal.level,16)
+				var earned := clampi(_records.get_value("medals",goal.key(goal.level),0),0,3)
 				for j in 3:
-					draw_circle(Vector2(241+22*j,y+31),8,[Color("#cc8d63"),Color("#d1dded"),Color("#ffd653")][j] if j<earned else BORDER)
-			_text(340,y+45 if i in [1,2] else y+57,Goal.TASKS[i],19)
-			if i in [1,2]:
-				var criteria := "Top 4   /   Top 2   /   Clean win in 78 s" if i==1 else "Survive 2   /   Survive 4   /   Clean win"
-				_text(340,y+77,"Bronze   /   Silver   /   Gold      •      "+criteria,16,tint)
-		_text(323,655,"Missions and Rush have unlimited retries. Clean means no cuts or early start.",18,MUTED)
+					draw_circle(Vector2(881+20*j,y+49),6,[Color("#cc8d63"),Color("#d1dded"),Color("#ffd653")][j] if j<earned else BORDER)
+		_text(294,656,"Bronze unlocks the next level   /   Silver   /   Gold requires a clean run. No cuts or jump starts.",17,MUTED)
 	elif page == EVENT:
 		var country: String = COUNTRIES[selected]
 		for i in 3:

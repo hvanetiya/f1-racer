@@ -189,7 +189,7 @@ func _draw() -> void:
 	if race.assisted_brake > 0.05:
 		_text(Vector2(42, 686), "BRAKE ASSIST", 15, Color("#ff9172"))
 	elif race.goal.mode == Goal.RUSH:
-		_text(Vector2(42,686),"MANUAL GAS",15,Color("#4deaff"))
+		_text(Vector2(42,686),"SLIPSTREAM" if car.draft>0.25 else "MANUAL GAS",15,Color("#4deaff"))
 	elif race.speed_assist == 2 and race.countdown <= 0.0:
 		_text(Vector2(42, 686), "AUTO GAS" if race.auto_armed else "TAP GAS", 15, ACCENT)
 	elif car.draft > 0.2:
@@ -204,13 +204,17 @@ func _result(mid: float) -> void:
 		_text(Vector2(mid - 195, 270), "Race ended after a heavy impact" if not race.goal.medal else "Medal kept    /    "+Goal.MEDALS[race.goal.medal], 21, MUTED)
 		return
 	var g := race.goal
-	if g.mission():
+	if g.mission() and not race.classifying:
 		_text(Vector2(mid-200,215),Goal.MEDALS[g.medal],35,ACCENT)
 		var result := "P%d    /    %s" % [race.rank,_time(race.seconds+race.control.penalty)]
+		if g.mode == Goal.APEX:
+			result = "%d / 12 GATES    /    " % g.hits + ("TIME OUT" if race.seconds+race.control.penalty > g.deadline() else _time(race.seconds+race.control.penalty))
+		if g.mode == Goal.DEFENCE:
+			result = "P%d    /    LED %.1f%% OF LAP" % [race.rank,g.led]
 		if g.mode == Goal.KNOCKOUT:
 			result = "%d OF 5 CUTS SURVIVED" % g.survived
 		_text(Vector2(mid-200,251),result,22,UI.WHITE)
-		_text(Vector2(mid-200,289),"PERSONAL BEST    /    "+Goal.MEDALS[g.best],18,MUTED)
+		_text(Vector2(mid-200,289),"LEVEL %d UNLOCKED" % (g.level+1) if g.unlocked else "LV %d    /    BEST    " % g.level+Goal.MEDALS[g.best],18,MUTED)
 		return
 	var heading := "PROVISIONAL" if race.classifying else "FINISH"
 	for row in 4:
@@ -289,7 +293,8 @@ func _tower() -> void:
 
 
 func _standings() -> void:
-	_tower()
+	if race.goal.mode != Goal.APEX:
+		_tower()
 	if race.goal.mode == Goal.KNOCKOUT:
 		return
 	_text(Vector2(144, 40), "LAP", 14, Color.WHITE)
@@ -312,12 +317,21 @@ func _objective() -> void:
 	var clean := not race.jumped and not race.control.strikes and not race.control.penalty
 	var info := "P4 BRONZE    /    P2 SILVER"
 	var headline := "CLEAN WIN  /  78 s" if clean else "GOLD LOST"
+	if g.mode == Goal.APEX:
+		headline = "%d / 12    •    %.1f s" % [g.hits,maxf(0,g.deadline()-race.seconds)]
+		info = "FINISH THE LAP"
+		if g.passed < Goal.GATES:
+			var side := "LEFT" if race.centres[g.passed]<0 else "RIGHT"
+			info = "%s    /    %d m    /    %d MISSED" % [side,race._gate_distance(g.passed)-race.progress,g.passed-g.hits]
+	if g.mode == Goal.DEFENCE:
+		headline = "LED   %.1f%%" % g.led
+		info = "%d%% + WIN FOR GOLD" % (70+g.level*5) if clean else "GOLD LOST"
 	if g.mode == Goal.COMEBACK and clean:
-		headline = "GOLD   /   %.1f s LEFT" % (Goal.GOLD_TIME-race.seconds) if race.seconds<Goal.GOLD_TIME else "GOLD LOST"
+		headline = "GOLD   /   %.1f s LEFT" % (g.deadline()-race.seconds) if race.seconds<g.deadline() else "GOLD LOST"
 	if g.mode == Goal.KNOCKOUT:
-		var left := maxf(0,(g.survived+1)*Goal.CUT-race.seconds)
+		var left := maxf(0,(g.survived+1)*g.cut()-race.seconds)
 		headline = "NEXT CUT    %.1f s" % left if not race.finished else "KNOCKOUT"
-		info = "%d / 5 SAFE    •    %s" % [g.survived,["NO MEDAL","NO MEDAL","BRONZE","BRONZE","SILVER","GOLD"][g.survived]]
+		info = "%d / 5 SAFE    •    %s" % [g.survived,Goal.MEDALS[g.grade(race.rank,clean,race.seconds)]]
 	if race.finished or race.classifying:
 		return
 	draw_style_box(_background,Rect2(145,y,268,90))

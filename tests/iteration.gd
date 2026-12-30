@@ -628,7 +628,7 @@ func _test_spielberg(game) -> void:
 	var seen_dive := false
 	var seen_pass := false
 	var last_yaw: float = game.camera.rotation.y
-	for tick in 6000:
+	for tick in 7600:
 		var steer := race.steering(0, DT)
 		var pedals := race.pedals(1, 0)
 		car.set_controls(steer, pedals.x, pedals.y)
@@ -671,9 +671,27 @@ func _test_modes(app) -> void:
 		goal.survived = i
 		_check(goal.grade(1,true,85)==[0,0,1,1,2,3][i],"Knockout medals")
 	app.setup.panel._select(0,1)
-	for mode in [3,1,2]:
+	var records := ConfigFile.new()
+	goal.mode = goal.APEX
+	for stage in range(1,6):
+		goal.level = stage
+		_check(goal.available(records)==stage,"Sequential unlock")
+		records.set_value("medals",goal.key(stage),1)
+		goal.hits = 12
+		_check(goal.grade(1,true,goal.deadline())==3 and goal.grade(1,true,goal.deadline()+1)==0,"Gate timer")
+	goal.mode = goal.DEFENCE
+	_check(goal.available(records)==1,"Separate careers")
+	goal.led = 94
+	_check(goal.grade(1,true,90)==2,"Level five lead target")
+	app.setup._records = records
+	app.setup._page(app.setup.MODES)
+	_check(app.setup.stages[goal.APEX]==5,"Open highest unlocked level")
+	_tap(Vector2(828,558))
+	_check(app.setup.stages[goal.APEX]==4,"Select earlier level")
+	app.setup._records = ConfigFile.new()
+	for mode in [3,1,2,4,5]:
 		app.setup._page(app.setup.MODES)
-		_tap(Vector2(1100,175+111*mode))
+		_tap(Vector2(1100,163+79*mode))
 		for i in 3:
 			await process_frame
 		var game = app.game
@@ -681,11 +699,21 @@ func _test_modes(app) -> void:
 		game._restart()
 		var race: Race = game.race
 		goal = race.goal
-		_check(race.rivals.size()==5 and goal.mode==mode,"Race grid")
+		_check(race.rivals.size()==(0 if mode==goal.APEX else 5) and goal.mode==mode,"Race grid")
 		race.assist = 1
 		race.brake_assist = 2
 		race.speed_assist = 1
 		game.timing.best = 0.001
+		if mode in [goal.DEFENCE,goal.APEX]:
+			_check(race.rank==1 and goal.level==1,"New mission start")
+			_drive_mission(game)
+			print("Led ",goal.led," gates ",goal.hits," rank ",race.rank," strikes ",race.control.strikes)
+			_check(race.finished and goal.medal>0 and not race.retired,"Playable "+goal.TITLES[mode])
+			game._restart()
+			_check(goal.hits==0 and goal.led==0 and goal.passed==0,"New mission retry")
+			app._return_to_menu()
+			await process_frame
+			continue
 		if goal.mission():
 			_check(race.rank == (6 if mode==goal.COMEBACK else 3),"Mission grid")
 			_drive_mission(game)
@@ -724,20 +752,26 @@ func _drive_mission(game) -> void:
 	var car := race.player
 	var comeback := race.goal.mode == race.goal.COMEBACK
 	race.countdown = 0
-	for tick in 6000:
+	for tick in 7600:
 		var d: float = game.circuit.distance
 		var speed := car.velocity.length()
 		var preview := 5 + speed*0.41
 		var offset := race.line.lane_at(d+preview)
 		if race.progress <= (130 if comeback else 140):
 			offset = 4.95 if comeback else 0.0
+		if race.goal.mode == race.goal.APEX:
+			for i in race.centres.size():
+				var dist := absf(race.progress+preview-race._gate_distance(i))
+				offset = lerpf(offset,race.centres[i],1.0-smoothstep(10,105,dist))
 		var steer := car.assisted_steering(0,race.route.point(d+preview,offset),0.89)
 		var target := race.line.brake_speed_at(d+speed*0.12)*(0.964 if comeback else 0.983)
+		if race.goal.mode == race.goal.APEX:
+			target *= 0.89
 		car.set_controls(steer,(target-speed)*1.5,(speed-target)*1.15)
 		car.advance(DT)
 		game.circuit.check_rail(car,DT)
 		race.update(game.circuit.distance,DT,false)
-		if comeback and not race.finished and not race.classifying:
+		if race.goal.mode != race.goal.KNOCKOUT and not race.finished and not race.classifying:
 			game.timing.advance(game.circuit.distance,DT)
 			if game.timing.lap>1:
 				race.finish()

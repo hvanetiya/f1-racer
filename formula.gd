@@ -9,6 +9,8 @@ const EDGE := Color("#404853")
 const BLACK := Color("#0b0f16")
 const SATIN := Color("#333945")
 const STEEL := Color("#a4afbb")
+const ICE := Color("#e3f7ff")
+const AMBER := Color("#ffaf30")
 const PAINT := [Color("#ff6020"), Color("#16dbc2"), Color("#ffe32e"),
 	Color("#54a4ff"), Color("#eb325c"), Color("#b283ff"), Color("#eef4ff"), Color("#9cfa32"), Color("#142957")]
 
@@ -42,7 +44,7 @@ func build(front: float, rear: float, radius: float, livery := 0) -> void:
 	paint.metallic = 0.32
 	_part(_paint, "Livery", chassis).material_override = paint
 	_leds.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_leds.albedo_color = Color("#9b1828")
+	_leds.albedo_color = Color("#db1228")
 	_part(_lights, "TailLights", chassis).material_override = _leds
 	var shade := _part(_shadow, "ContactShadow")
 	shade.position = Vector3(0, 0.019, -0.14)
@@ -92,7 +94,7 @@ func _generate(front: float, rear: float, radius: float) -> void:
 		[-1.04, 0.13, 0.57, 0.27], [-0.59, 0.12, 0.63, 0.34],
 		[0.20, 0.12, 0.65, 0.38], [0.85, 0.12, 0.56, 0.33],
 		[1.62, 0.14, 0.44, 0.23], [2.13, 0.20, 0.42, 0.14]], CARBON)
-	_loft(g, [[0.16, 0.47, 0.93, 0.13], [0.32, 0.39, 1.075, 0.195],
+	_loft(trim, [[0.16, 0.47, 0.93, 0.13], [0.32, 0.39, 1.075, 0.195],
 		[0.62, 0.35, 1.01, 0.19], [1.12, 0.29, 0.77, 0.17],
 		[1.7, 0.29, 0.57, 0.124], [1.99, 0.31, 0.50, 0.105]], SATIN)
 	_loft(trim, [[0.20, 0.84, 1.07, 0.139], [0.44, 0.91, 1.10, 0.127],
@@ -109,17 +111,17 @@ func _generate(front: float, rear: float, radius: float) -> void:
 		var c := Vector3(x, 0.59, 1.56)
 		var d := Vector3(x, 0.869, 0.57)
 		if side > 0:
-			g.quad(a, b, c, d, EDGE)
+			trim.quad(a, b, c, d, EDGE)
 		else:
-			g.quad(d, c, b, a, EDGE)
-	trim.tube(Vector3(0, 1.04, 0.57), Vector3(0, 0.888, 1.47), 0.014, 0.011, Color.WHITE)
+			trim.quad(d, c, b, a, EDGE)
+	g.tube(Vector3(0, 1.04, 0.57), Vector3(0, 0.888, 1.47), 0.016, 0.011, AMBER)
 	# Helmet, wraparound visor, cockpit padding and curved halo.
 	_loft(g, [[-0.54, 0.53, 0.63, 0.12], [-0.33, 0.52, 0.64, 0.26],
 		[0.12, 0.50, 0.67, 0.25]], BLACK)
-	_loft(trim, [[-0.29, 0.64, 0.8, 0.08], [-0.20, 0.59, 0.897, 0.146],
-		[-0.065, 0.57, 0.91, 0.158], [0.058, 0.63, 0.84, 0.085]], Color.WHITE)
+	_loft(g, [[-0.29, 0.64, 0.8, 0.08], [-0.20, 0.59, 0.897, 0.146],
+		[-0.065, 0.57, 0.91, 0.158], [0.058, 0.63, 0.84, 0.085]], AMBER)
 	_loft(g, [[-0.307, 0.725, 0.793, 0.102], [-0.19, 0.70, 0.815, 0.158],
-		[-0.105, 0.724, 0.79, 0.16]], Color("#092333"))
+		[-0.105, 0.724, 0.79, 0.16]], Color("#146396"))
 	g.tube(Vector3(0, 0.60, -0.64), Vector3(0, 0.864, -0.52), 0.035, 0.022, BLACK)
 	for side in [-1, 1]:
 		var x := float(side)
@@ -142,8 +144,31 @@ func _generate(front: float, rear: float, radius: float) -> void:
 		for slot in 8:
 			var z := -0.27 + slot * 0.084
 			g.box(Vector3(0.524*x, 0.58 - slot * 0.009, z), Vector3(0.258, 0.015, 0.043), BLACK, Basis(Vector3.RIGHT, -0.24))
-		trim.tube(Vector3(x * 0.804, 0.47, -0.44), Vector3(x * 0.83, 0.415, 0.18), 0.019, 0.032, Color.WHITE)
-		trim.tube(Vector3(x * 0.83, 0.415, 0.18), Vector3(x * 0.59, 0.21, 1.12), 0.032, 0.008, Color.WHITE)
+		# Swept twin ribbons follow the actual sidepod sections.
+		var shoulder := [[-0.58,0.442,0.118,0.26],[-0.44,0.449,0.135,0.313],
+			[-0.39,0.403,0.183,0.32],[0.04,0.353,0.213,0.35],
+			[0.47,0.308,0.168,0.31],[0.93,0.225,0.085,0.205],[1.32,0.173,0.032,0.085]]
+		for band in 2:
+			var prev_a := Vector3.ZERO
+			var prev_b := Vector3.ZERO
+			for j in shoulder.size():
+				var row: Array = shoulder[j]
+				var angle := 0.05 + 0.17*j + band*0.36
+				var arc := (0.28 if band==0 else 0.10)*(1.0-j*0.08)
+				var a := Vector3(x*(0.495+(row[3]+0.008)*cos(angle)),row[1]+row[2]*sin(angle),row[0])
+				var b := Vector3(x*(0.495+(row[3]+0.008)*cos(angle+arc)),row[1]+row[2]*sin(angle+arc),row[0])
+				if j:
+					var ink := ICE if band==0 else AMBER
+					if x>0:
+						g.quad(prev_a,prev_b,b,a,ink)
+					else:
+						g.quad(prev_a,a,b,prev_b,ink)
+				prev_a = a
+				prev_b = b
+		g.tube(Vector3(x*0.06,0.30,-2.72),Vector3(x*0.126,0.55,-1.14),0.014,0.013,AMBER)
+		g.tube(Vector3(x*0.115,0.525,1.8),Vector3(x*0.55,0.25,2.0),0.024,0.017,STEEL)
+		g.tube(Vector3(x*0.11,0.275,2.04),Vector3(x*0.28,0.73,2.08),0.024,0.016,EDGE)
+		lights.box(Vector3(x*0.73,0.831,2.35),Vector3(0.046,0.29,0.015),Color.WHITE)
 		g.box(Vector3(x * 0.808, 0.161, 0.13), Vector3(0.028, 0.09, 2.3), EDGE)
 		trim.box(Vector3(x * 0.816, 0.204, 0.14), Vector3(0.018, 0.012, 2.25), Color.WHITE)
 		for z in [-front, rear]:
@@ -155,9 +180,9 @@ func _generate(front: float, rear: float, radius: float) -> void:
 		g.box(Vector3(0.083*x, 0.186, -2.69), Vector3(0.032, 0.13, 0.146), SATIN)
 		# Rear wing pylons, upper light strips, wing fences and diffuser vanes.
 		g.tube(Vector3(0.14*x, 0.27, 1.76), Vector3(0.14*x, 0.83, 2.13), 0.042, 0.028, BLACK)
-		g.box(Vector3(x * 0.73, 0.797, 2.069), Vector3(0.043, 0.452, 0.51), SATIN, Basis(Vector3.RIGHT, -0.12))
-		for led in 6:
-			lights.box(Vector3(x * 0.73, 0.667 + led * 0.039, 2.339), Vector3(0.027, 0.032, 0.018), Color.WHITE)
+		trim.box(Vector3(x * 0.73, 0.797, 2.069), Vector3(0.043, 0.452, 0.51), SATIN, Basis(Vector3.RIGHT, -0.12))
+		for led in 4:
+			g.box(Vector3(x*0.73,0.73+led*0.067,2.361),Vector3(0.048,0.011,0.009),BLACK)
 		# Carbon endplate slots, half-shafts and lower rear suspension.
 		for slot in 3:
 			g.box(Vector3(x * 0.733, 0.92 + slot * 0.033, 2.335), Vector3(0.042, 0.014, 0.028), BLACK)
@@ -165,9 +190,9 @@ func _generate(front: float, rear: float, radius: float) -> void:
 		g.tube(Vector3(x * 0.142, 0.324, 2.07), Vector3(x * 0.629, 0.305, rear), 0.039, 0.018, BLACK)
 		g.box(Vector3(x * 0.545, 0.204, 2.019), Vector3(0.088, 0.019, 0.46), SATIN, Basis(Vector3.RIGHT, -0.22))
 		trim.box(Vector3(x * 0.492, 0.212, 2.182), Vector3(0.245, 0.014, 0.021), Color.WHITE)
-		trim.box(Vector3(x * 0.73, 1.036, 2.045), Vector3(0.056, 0.033, 0.51), Color.WHITE, Basis(Vector3.RIGHT, -0.12))
+		g.box(Vector3(x * 0.73, 1.036, 2.045), Vector3(0.056, 0.033, 0.51), AMBER, Basis(Vector3.RIGHT, -0.12))
 		g.box(Vector3(x * 1.042, 0.176, -2.563), Vector3(0.032, 0.22, 0.587), CARBON)
-		trim.box(Vector3(x * 1.042, 0.287, -2.56), Vector3(0.04, 0.027, 0.58), Color.WHITE)
+		g.box(Vector3(x * 1.042, 0.287, -2.56), Vector3(0.04, 0.027, 0.58), AMBER)
 		for j in 4:
 			g.box(Vector3(x*(0.17+j*0.132), 0.143, 1.96), Vector3(0.018, 0.187, 0.60), EDGE)
 	_wing(g, trim, 0.73, 2.014, 0.705, 0.37, 0.087)
@@ -281,23 +306,26 @@ func _flap(g: Geometry, trim: Geometry) -> void:
 			ring.append(Vector3(x, p.y + bow, p.x))
 		if not last.is_empty():
 			for j in ring.size():
-				var part := trim if j == 3 or (j == 4 and absf(x - 0.0365) > 0.635) else g
+				var part := trim if j in [3,4] else g
 				part.quad(last[j-1], last[j], ring[j], ring[j-1], CARBON)
 		last = ring
-	for side in [-1.0, 1.0]:
+	# Inlaid race stripes and a geometric FS monogram on the curved flap.
+	for side in [-1.0,1.0]:
 		for i in 3:
-			var half_width := 0.021 if i < 2 else 0.009
-			var x: float = (0.50 - i * 0.083) * side
-			var a := Vector3(x, 0.838 + x*x*0.157, 2.269)
-			var b := a + Vector3(0.069, 0.123, -0.007)
-			var right := Vector3.RIGHT * half_width
-			trim.quad(a-right, a+right, b+right, b-right, Color.WHITE)
-	# The three slashes echo the menu insignia without using team logos.
-	for i in range(-1, 2):
-		var a := Vector3(0.074*i - 0.026, 0.853, 2.269)
-		var b := a + Vector3(0.042, 0.091, -0.006)
-		var right := Vector3.RIGHT * 0.021
-		g.quad(a-right, a+right, b+right, b-right, Color.WHITE)
+			var x: float = side*(0.34+i*0.102)
+			_mark(g,x,0.836,0.065,0.126,ICE if i==0 else AMBER)
+	for bar in [[-0.18,0.841,0.037,0.119],[-0.18,0.93,0.145,0.03],[-0.18,0.886,0.114,0.027]]:
+		_mark(g,bar[0],bar[1],bar[2],bar[3],ICE)
+	for bar in [[0.0,0.931,0.146,0.029],[0.0,0.89,0.034,0.06],[0.0,0.886,0.14,0.028],
+			[0.108,0.841,0.032,0.056],[0.0,0.841,0.14,0.029]]:
+		_mark(g,bar[0],bar[1],bar[2],bar[3],AMBER)
+
+
+func _mark(g: Geometry,x: float,y: float,w: float,h: float,ink: Color) -> void:
+	var a := Vector3(x+0.35*(y-0.84),y+x*x*0.157,2.274-0.065*(y-0.84))
+	var across := Vector3(w,(2*x+w)*w*0.157,0)
+	var up := Vector3(h*0.35,h*(1.0+x*0.11),-0.065*h)
+	g.quad(a,a+across,a+across+up,a+up,ink)
 
 
 # Continuous rounded tyre shoulders and recessed wheel covers, with a
@@ -390,7 +418,7 @@ func animate(steer: float, spin: float, braking := false, load_g := Vector2.ZERO
 	chassis.position.y = -0.018 * smoothstep(8.0, 91.0, speed)
 	if braking != _braking:
 		_braking = braking
-		_leds.albedo_color = Color("#ff3028") if braking else Color("#9b1828")
+		_leds.albedo_color = Color("#ff3028") if braking else Color("#db1228")
 	for i in wheels.size():
 		var yaw := 0.0
 		# The inner front tyre follows a smaller radius than the outer one.

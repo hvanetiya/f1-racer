@@ -11,19 +11,31 @@ tap or hold limits engine power for the first 1.6 seconds. Braking is safe.
 - **Grand Prix** keeps the seven circuits, race rules, tyre strategy and rivals.
 - **Comeback** starts you sixth at the Red Bull Ring. Race one lap against
   five rivals. Fourth earns bronze, second earns silver and a clean win
-  within 78 seconds from lights out earns gold.
-- **Knockout** eliminates the last car at Suzuka every 17 seconds. Survive
+  within 78 seconds from lights out earns gold on level one. The time
+  limit falls to 76 seconds and the field gets faster.
+- **Knockout** eliminates the last car at Suzuka every 17 seconds at first.
+  The interval drops by one second per level as the field speeds up. Survive
   two cuts for bronze, four for silver or all five cleanly for gold.
   Return any illegally gained place before the next cut to avoid elimination.
+- **Defence** puts you on pole at Monza. Score by leading on the road.
+  Repeating a stretch cannot earn credit twice. A clean win with 75% led
+  earns gold at first. By level five, defend 95% against faster rivals.
+- **Apex** is a solo precision lap at Interlagos. Aim the centre of your
+  car between the turquoise posts. Finish before the timer runs out, including
+  penalties. The 12 gates narrow and your time drops from 118 to 94 seconds.
 - **Rush** is a six-car race around Cape Ridge, an original 5.46 km course
   with banked turns, changing elevation and bridges over the bay. Tilt to
   steer and hold right to accelerate. Release to coast. The left brake
   remains available. Automatic throttle, brake and speed aids and the guide
   line are disabled for this race. Steering assistance follows your setting.
+  Follow another car for a tow, then pull alongside while the effect fades.
 
+Each of the four missions has five levels. Bronze or better unlocks the next
+one in the mode picker. Restart retries the current level. Use the arrows
+to replay unlocked levels. Existing medals count toward level one.
 Missions and Rush have dry conditions, soft tyres and unlimited retries.
 Gold requires no jump start, track-limit strikes or penalties. Your highest
-medal for each mission is saved in `user://challenges.cfg`. The three circles in
+medal for each level is saved in `user://challenges.cfg`. The three circles in
 the mode picker show the medals you have earned. Midnight navy is the new
 default livery. Existing saves using the old papaya default switch once.
 You can reselect papaya in the paddock.

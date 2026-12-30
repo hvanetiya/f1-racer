@@ -27,6 +27,7 @@ class Rival:
 	var target := 0.0
 	var reaction := 0.0
 	var passing := false
+	var cruise_lane := 0.0
 	var pass_lane := 0.0
 	var pass_car := -1
 	var avoiding := false
@@ -80,6 +81,40 @@ var show_line := true
 var guide: RacingGuide
 
 
+var gates: Array[MeshInstance3D] = []
+var centres: Array[float] = []
+var tow_hold := 0.0
+
+
+func _gate_distance(i: int) -> float:
+	return (i+0.5)*route.length/Goal.GATES
+
+
+func _build_gates() -> void:
+	var shape := preload("res://geometry.gd").new()
+	var half := goal.width()*0.5
+	for side in [-1,1]:
+		shape.box(Vector3(side*half,1.25,0),Vector3(0.24,2.5,0.24),Color("#39ffda"))
+		shape.box(Vector3(side*half,2.55,0),Vector3(0.58,0.25,0.26),Color.WHITE)
+		for stripe in 3:
+			shape.box(Vector3(side*half,0.4+stripe*0.72,0),Vector3(0.26,0.18,0.26),Color("#0b2343"))
+	shape.box(Vector3(0,2.55,0),Vector3(goal.width(),0.16,0.18),Color("#39ffda"))
+	shape.box(Vector3(0,0.06,0),Vector3(goal.width(),0.05,0.28),Color("#39ffda"))
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var mesh := shape.mesh(mat)
+	for i in Goal.GATES:
+		var d := _gate_distance(i)
+		var offset := clampf(line.lane_at(d)*0.45 + (3.1 if i%2 else -3.1),-4.25,4.25)
+		centres.append(offset)
+		var gate := MeshInstance3D.new()
+		gate.mesh = mesh
+		gate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gate.transform = Transform3D(Basis.looking_at(route.direction(d)),route.point(d,offset))
+		add_child(gate)
+		gates.append(gate)
+
+
 func setup(path: Route, car: RaceCar, plan: RacingLine) -> void:
 	route = path
 	player = car
@@ -87,6 +122,10 @@ func setup(path: Route, car: RaceCar, plan: RacingLine) -> void:
 	# The player's tyre choice must not change the rivals' grip.
 	rival_speed = line.speed if is_equal_approx(rival_grip, line.traction) else line._speeds(line.offset, PackedFloat32Array(), rival_grip)
 	set_guide(show_line)
+	if goal.mode == Goal.APEX:
+		_build_gates()
+		reset()
+		return
 	for i in GRID_SIZE - 1:
 		var ai := Rival.new()
 		ai.visual = Formula.new()
@@ -190,6 +229,9 @@ func launch_power() -> float:
 
 func reset() -> void:
 	goal.reset()
+	tow_hold = 0
+	for gate in gates:
+		gate.show()
 	control = Rules.new()
 	_finish_count = 0
 	retired = false
@@ -215,12 +257,18 @@ func reset() -> void:
 		_last_distance = route.length + progress
 		rank = 6
 		_lane = 2.65
+	if goal.mode in [Goal.DEFENCE,Goal.APEX]:
+		progress = -8.0
+		_last_distance = route.length + progress
+		rank = 1
 	player.reset_to(route.point(progress, _lane))
 	for i in rivals.size():
 		var ai := rivals[i]
 		var slot := i if i < 2 else i + 1
 		if goal.mode == Goal.COMEBACK:
 			slot = i
+		elif goal.mode == Goal.DEFENCE:
+			slot = i+1
 		ai.progress = -8.0 * (slot + 1)
 		ai.lane = -2.65 if slot % 2 == 0 else 2.65
 		ai.speed = 0.0
@@ -230,7 +278,12 @@ func reset() -> void:
 		elif goal.mode == Goal.KNOCKOUT:
 			ai.pace = [0.96,0.945,0.927,0.90,0.875][i]
 		elif goal.mode == Goal.RUSH:
-			ai.pace = [0.988,0.97,0.995,0.946,0.977][i]
+			ai.pace = [0.996,0.951,0.971,0.941,0.962][i]
+			ai.cruise_lane = [-3.8,3.8,0.0,-3.8,3.8][i]
+		elif goal.mode == Goal.DEFENCE:
+			ai.pace = [0.898,0.887,0.871,0.862,0.853][i]
+		if goal.mission():
+			ai.pace += (goal.level-1)*(0.017 if goal.mode == Goal.DEFENCE else 0.006)
 		ai.out = false
 		ai.passing = false
 		ai.avoiding = false
@@ -338,6 +391,9 @@ func _decide(ai: Rival, delta: float) -> void:
 	# centre of a crowded grid free until there is a clear path through.
 	var stalled := seconds > 1.05 and leader != -1 and lead_speed < 1.0
 	var wanted := line.lane_at(ai.progress + 0.22 * ai.speed)
+	if goal.mode == Goal.RUSH:
+		# Use the width of the speedway and leave passing lanes open.
+		wanted = ai.cruise_lane + 0.16*wanted
 	if nearest < 130:
 		var room := maxf(0, nearest - GAP - 1.5)
 		if stalled and not ai.passing:
@@ -505,6 +561,9 @@ func update(distance: float, delta: float, complete: bool) -> void:
 		auto_armed = false
 		return
 	if goal.mode == Goal.RUSH:
+		# Carry a short burst of momentum out of the tow when pulling alongside.
+		tow_hold = maxf(player.draft,tow_hold-delta*0.65)
+		player.draft = tow_hold*1.65
 		if complete:
 			finish()
 		return
@@ -512,6 +571,21 @@ func update(distance: float, delta: float, complete: bool) -> void:
 		control.hazard(progress)
 	control.observe(delta, control.beyond_line(_lane, player.heading, tangent),
 			control.caution_at(progress, route.length), ahead_mask, behind_mask)
+	if goal.mode == Goal.DEFENCE and progress > goal.furthest:
+		var reached := minf(progress,route.length)
+		if rank == 1 and not control.beyond_line(_lane, player.heading, tangent) and not control.give_back:
+			goal.led += (reached-goal.furthest)*100.0/route.length
+		goal.furthest = reached
+	if goal.mode == Goal.APEX:
+		var i := goal.passed
+		if i < Goal.GATES and progress >= _gate_distance(i):
+			if absf(_lane-centres[i]) <= goal.width()*0.5:
+				goal.hits += 1
+			gates[i].hide()
+			goal.passed += 1
+		if seconds > goal.deadline():
+			finished = true
+			return
 	if goal.mode == Goal.KNOCKOUT:
 		_knockout()
 	elif complete:
@@ -519,7 +593,7 @@ func update(distance: float, delta: float, complete: bool) -> void:
 
 
 func _knockout() -> void:
-	if seconds + 0.00001 < (goal.survived + 1) * Goal.CUT:
+	if seconds + 0.00001 < (goal.survived + 1) * goal.cut():
 		return
 	var last: Rival
 	for ai in rivals:
@@ -540,7 +614,7 @@ func _knockout() -> void:
 func finish() -> void:
 	control.apply_pending()
 	adjustment_left = control.penalty
-	classifying = adjustment_left > 0 and rank < GRID_SIZE
+	classifying = adjustment_left > 0 and rank <= rivals.size()
 	finished = not classifying
 	_award_finish()
 
@@ -563,8 +637,8 @@ func _classify(delta: float) -> void:
 
 
 func _award_finish() -> void:
-	if finished and goal.mode == Goal.COMEBACK:
-		goal.award(rank,control.strikes == 0 and not jumped and control.penalty == 0,seconds)
+	if finished and goal.mission():
+		goal.award(rank,control.strikes == 0 and not jumped and control.penalty == 0,seconds+control.penalty)
 
 
 func _pose(ai: Rival, dt: float, previous_speed := 0.0) -> void:

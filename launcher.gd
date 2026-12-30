@@ -59,6 +59,7 @@ func _start() -> void:
 		return
 	game = Track.instantiate()
 	game.race.goal.mode = setup.mode
+	game.race.goal.level = setup.stages[setup.mode]
 	game.weekend = setup.garage.config
 	var selection: int = setup.selected
 	if setup.mode != Goal.GP:
@@ -72,7 +73,7 @@ func _start() -> void:
 			game.race.goal.save_path = ""
 	game.get_node("Circuit").weekend = game.weekend
 	game.get_node("Circuit").selection = selection
-	game.race.difficulty = setup.difficulty
+	game.race.difficulty = setup.difficulty if setup.mode == Goal.GP else 1
 	game.aids_panel = aids
 	game.get_node("HUD/Timing").aids_requested.connect(aids.open)
 	_apply()
