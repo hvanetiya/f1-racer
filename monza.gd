@@ -17,7 +17,7 @@ const GREEN := Color("#078456")
 const GRAVEL := Color("#c7ab82")
 const ARMCO := Color("#929eab")
 
-@export_range(0, 6) var selection := 0
+@export_range(0, 7) var selection := 0
 const Weekend = preload("res://weekend.gd")
 var weekend: Weekend
 var high_quality := true
@@ -33,6 +33,12 @@ func _ready() -> void:
 	route = Route.new(selection)
 	line = RacingLine.new(route, weekend.traction() if weekend else 1.0)
 	distance = route.length - 24
+	var scenery := Scenery.new()
+	scenery.high_quality = high_quality
+	if selection == Route.CITY:
+		preload("res://volt_city.gd").new().build(self, route, high_quality)
+		scenery.finish_line(self, route)
+		return
 	var random := RandomNumberGenerator.new()
 	random.seed = 5793
 	var material: Material = _surface() if high_quality else _grain(random)
@@ -42,7 +48,6 @@ func _ready() -> void:
 		else:
 			material.roughness = 0.49
 			material.albedo_color = Color("#c1cddd")
-	var scenery := Scenery.new()
 	if selection in [Route.SPIELBERG, Route.SPA]:
 		terrain = Hillside.new()
 		terrain.build(self, route, material)
@@ -54,7 +59,6 @@ func _ready() -> void:
 		grass.quad(Vector3(-3400, -0.04, 3400), Vector3(3400, -0.04, 3400),
 			Vector3(3400, -0.04, -3400), Vector3(-3400, -0.04, -3400), Color(palette[route.id]))
 		grass.bake(self, "GrassAndAsphalt", material)
-	scenery.high_quality = high_quality
 	scenery.prepare(route)
 	for first in range(0, route.count, SECTION):
 		var last := mini(first + SECTION, route.count)
@@ -96,7 +100,7 @@ func check_rail(car: RaceCar, delta: float) -> void:
 	if lateral > limit - RaceCar.RAIL_CLEARANCE:
 		car.slide_along_rail(center, offset.normalized(), limit, delta)
 	car.position.y = route.height(distance)
-	if terrain or route.id == 4:
+	if terrain or route.id in [4, Route.CITY]:
 		var tangent := route.direction(distance)
 		var facing := Vector3(sin(car.heading), 0, -cos(car.heading))
 		car.road_angle = atan(tangent.y * facing.dot(tangent))

@@ -1,5 +1,7 @@
 extends Node3D
 
+const Goal = preload("res://challenge.gd")
+var goal := Goal.new()
 const Route = preload("res://monza_route.gd")
 const Formula = preload("res://formula.gd")
 const RacingLine = preload("res://racing_line.gd")
@@ -84,6 +86,9 @@ func setup(path: Route, car: RaceCar, plan: RacingLine) -> void:
 	# The player's tyre choice must not change the rivals' grip.
 	rival_speed = line.speed if is_equal_approx(rival_grip, line.traction) else line._speeds(line.offset, PackedFloat32Array(), rival_grip)
 	set_guide(show_line)
+	if goal.mode != Goal.GP:
+		reset()
+		return
 	for i in GRID_SIZE - 1:
 		var ai := Rival.new()
 		ai.visual = Formula.new()
@@ -96,6 +101,7 @@ func setup(path: Route, car: RaceCar, plan: RacingLine) -> void:
 
 
 func set_guide(enabled: bool) -> void:
+	enabled = enabled and goal.mode != Goal.RUSH
 	show_line = enabled
 	if enabled and line and not guide:
 		guide = RacingGuide.new(line)
@@ -164,7 +170,7 @@ func pedals(gas: float, brake: float) -> Vector2:
 
 
 func request_launch() -> void:
-	if countdown > 0:
+	if countdown > 0 and goal.mode != Goal.RUSH:
 		jumped = true
 
 
@@ -185,6 +191,7 @@ func launch_power() -> float:
 
 
 func reset() -> void:
+	goal.reset()
 	control = Rules.new()
 	_finish_count = 0
 	retired = false
@@ -205,6 +212,9 @@ func reset() -> void:
 	_lane = -2.65
 	_last_distance = route.length + progress
 	rank = 3
+	if goal.mode != Goal.GP:
+		rank = 1
+		_lane = 0
 	player.reset_to(route.point(progress, _lane))
 	for i in rivals.size():
 		var ai := rivals[i]
@@ -480,6 +490,10 @@ func update(distance: float, delta: float, complete: bool) -> void:
 		player.set_controls(0, 0, 0)
 		auto_armed = false
 		return
+	if goal.mode != Goal.GP:
+		var clean := absf(_lane) <= Route.HALF_WIDTH and _along >= 0 and player.impact < 1
+		finished = goal.update(delta, seconds, progress, _along, _lane, clean, route.length)
+		return
 	if player.impact > 4:
 		control.hazard(progress)
 	control.observe(delta, control.beyond_line(_lane, player.heading, tangent),
@@ -545,3 +559,9 @@ func present(alpha: float) -> void:
 				ai.visual.animate(lerpf(ai.previous_steer, ai.steer, alpha),
 					lerpf(ai.previous_angle, ai.wheel_angle, alpha), ai.braking,
 					ai.previous_load.lerp(ai.load_forces, alpha), ai.speed)
+
+# Aim at a lateral offset on the upcoming bend. Tilt controls lane position.
+func rush_steer(input: float, dt: float) -> float:
+	goal.lane = move_toward(goal.lane, clampf(input*4.8,-3.1,3.1), dt*6.5)
+	var preview := 6.0 + player.velocity.length()*0.34
+	return player.assisted_steering(0,route.point(_last_distance+preview,goal.lane),1.0)

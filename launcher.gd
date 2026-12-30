@@ -1,5 +1,6 @@
 extends Node3D
 
+const Goal = preload("res://challenge.gd")
 const Track = preload("res://main.tscn")
 @onready var setup := $Menu/Setup
 var game: Node3D
@@ -53,13 +54,24 @@ func _input(event: InputEvent) -> void:
 func _start() -> void:
 	if is_instance_valid(game):
 		return
-	if not setup.garage.config.ready():
+	if setup.mode == Goal.GP and not setup.garage.config.ready():
 		setup.reset_loading()
 		return
 	game = Track.instantiate()
+	game.race.goal.mode = setup.mode
 	game.weekend = setup.garage.config
+	var selection: int = setup.selected
+	if setup.mode != Goal.GP:
+		selection = Goal.TRACKS[setup.mode]
+		var kit := preload("res://weekend.gd").new()
+		kit.save_path = ""
+		kit.paint = setup.garage.config.paint
+		kit.tyre = 0
+		game.weekend = kit
+		if setup.garage.config.save_path.is_empty():
+			game.race.goal.save_path = ""
 	game.get_node("Circuit").weekend = game.weekend
-	game.get_node("Circuit").selection = setup.selected
+	game.get_node("Circuit").selection = selection
 	game.race.difficulty = setup.difficulty
 	game.aids_panel = aids
 	game.get_node("HUD/Timing").aids_requested.connect(aids.open)

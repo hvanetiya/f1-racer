@@ -18,6 +18,7 @@ const ACCENT := UI.ACCENT
 
 @onready var restart: Button = $Restart
 
+const Goal = preload("res://challenge.gd")
 const Race = preload("res://race.gd")
 var race: Race
 var elapsed := 0.0
@@ -145,7 +146,7 @@ func _draw() -> void:
 	if graphics and graphics.choices[4]:
 		var reading := "%d FPS" % graphics.measured if graphics.measured else "%d FPS target" % graphics.target
 		_text(Vector2(987, 107), "%s   /   %s   /   %d%%" % [reading, graphics.QUALITY[graphics.detail], roundi(100 * graphics.scale)], 16, Color.WHITE)
-	if weekend and not race.finished:
+	if weekend and not race.finished and race.goal.mode != Goal.RUSH:
 		var label := "%s    /    %s" % [Weekend.WEATHER[weekend.forecast].to_upper(), Weekend.TYRES[weekend.tyre].to_upper()]
 		var width := UI.BODY.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 		var x := roundi(size.x - 40 - width)
@@ -170,19 +171,10 @@ func _draw() -> void:
 	if not race.finished and not race.classifying and race.seconds >= Race.LAUNCH_PENALTY and not overlay.visible:
 		_flags(mid)
 	# Keep the racing surface clear. A thin outline protects the type on sky.
-	_tower()
-	_text(Vector2(144, 40), "LAP", 14, Color.WHITE)
-	_text(Vector2(144, 81), "%d / %d" % [clampi(lap, 1, race.laps), race.laps], 29, Color.WHITE)
-	_text(Vector2(246, 44), _time(elapsed), 24, Color.WHITE)
-	_text(Vector2(246, 75), "BEST   " + (_time(best) if best > 0 else "—"), 16, Color.WHITE)
-	if race.control.invalid and not race.finished:
-		_text(Vector2(150, 110), "LAP INVALID", 17, Color("#ff9572"))
-	elif last_invalid and elapsed < 5:
-		_text(Vector2(150, 110), "LAST LAP INVALID", 17, Color("#ff9572"))
-	elif last_lap > 0 and elapsed < 5.0:
-		_text(Vector2(150, 110), "LAST LAP   " + _time(last_lap), 17, ACCENT if last_lap == best else Color.WHITE)
-	if race.control.penalty and not race.finished:
-		_text(Vector2(150, 135), "PENALTY    +%d s" % race.control.penalty, 17, ACCENT)
+	if race.goal.mode == Goal.GP:
+		_standings()
+	else:
+		_objective()
 	_map.render(self, race, race.progress)
 
 	var car := race.player
@@ -197,6 +189,8 @@ func _draw() -> void:
 		draw_line(start, start + Vector2(2, -6), color if lit else Color("#ffffff68"), 9)
 	if race.assisted_brake > 0.05:
 		_text(Vector2(42, 686), "BRAKE ASSIST", 15, Color("#ff9172"))
+	elif race.goal.mode == Goal.RUSH:
+		_text(Vector2(42,686),"FULL THROTTLE",15,Color("#4deaff"))
 	elif race.speed_assist == 2 and race.countdown <= 0.0:
 		_text(Vector2(42, 686), "AUTO GAS" if race.auto_armed else "TAP GAS", 15, ACCENT)
 	elif car.draft > 0.2:
@@ -209,6 +203,16 @@ func _result(mid: float) -> void:
 		draw_rect(Rect2(mid - 235, 185, 6, 110), Color("#ff493c"))
 		_text(Vector2(mid - 195, 222), "DNF    /    CRASH", 34, Color.WHITE)
 		_text(Vector2(mid - 195, 270), "Race ended after a heavy impact", 21, MUTED)
+		return
+	var g := race.goal
+	if g.mode != Goal.GP:
+		var title := "GOAL COMPLETE" if g.success else "TRY AGAIN"
+		_text(Vector2(mid-201,215),title,35,ACCENT)
+		var result := "%d GATES    /    %d PTS" % [g.value,g.score] if g.mode==Goal.RUSH else _time(race.seconds)
+		_text(Vector2(mid-200,256),result,22,UI.WHITE)
+		var best := "%d PTS" % g.personal_best if g.mode==Goal.RUSH else _time(g.personal_best/1000.0)
+		if g.personal_best:
+			_text(Vector2(mid-200,292),("NEW BEST    " if g.record else "BEST    ")+best,18,MUTED)
 		return
 	var heading := "PROVISIONAL" if race.classifying else "FINISH"
 	for row in 4:
@@ -282,3 +286,48 @@ func _tower() -> void:
 		draw_string(UI.BODY,Vector2(68,y+23),"YOU" if human else DRIVERS[id],HORIZONTAL_ALIGNMENT_LEFT,-1,19,ink)
 		if not human:
 			next += 1
+
+
+func _standings() -> void:
+	_tower()
+	_text(Vector2(144, 40), "LAP", 14, Color.WHITE)
+	_text(Vector2(144, 81), "%d / %d" % [clampi(lap, 1, race.laps), race.laps], 29, Color.WHITE)
+	_text(Vector2(246, 44), _time(elapsed), 24, Color.WHITE)
+	_text(Vector2(246, 75), "BEST   " + (_time(best) if best > 0 else "—"), 16, Color.WHITE)
+	if race.control.invalid and not race.finished:
+		_text(Vector2(150, 110), "LAP INVALID", 17, Color("#ff9572"))
+	elif last_invalid and elapsed < 5:
+		_text(Vector2(150, 110), "LAST LAP INVALID", 17, Color("#ff9572"))
+	elif last_lap > 0 and elapsed < 5.0:
+		_text(Vector2(150, 110), "LAST LAP   " + _time(last_lap), 17, ACCENT if last_lap == best else Color.WHITE)
+	if race.control.penalty and not race.finished:
+		_text(Vector2(150, 135), "PENALTY    +%d s" % race.control.penalty, 17, ACCENT)
+
+
+func _objective() -> void:
+	var g := race.goal
+	var tint := Color("#4deaff") if g.mode==Goal.RUSH else UI.ACCENT
+	draw_style_box(_background,Rect2(25,22,350,110))
+	_text(Vector2(43,55),Goal.TITLES[g.mode].to_upper(),27,tint)
+	var info := ""
+	match g.mode:
+		Goal.SPEED:
+			info = "%.1f / 8 s   230+ KM/H" % g.value
+		Goal.CLEAN:
+			info = "%d / 1600 m   CLEAN" % int(g.value)
+		Goal.RUSH:
+			info = "%d / 12 GATES     %d PTS" % [g.value,g.score] if g.value<12 else "%d GATES     %d PTS" % [g.value,g.score]
+			if g.next < Goal.LANES.size() and race.seconds >= 1 and not race.finished:
+				var target := signi(Goal.LANES[g.next])
+				var metres := ceili(Goal.gate_at(g.next)-race.progress)
+				draw_style_box(_background,Rect2(525,24,230,58))
+				for side in [-1,0,1]:
+					draw_rect(Rect2(543+26*(side+1),41,20,23),Color("#ffce58") if side==target else Color("#45495e"))
+				_text(Vector2(638,61),"%d m" % metres,23,UI.WHITE)
+	_text(Vector2(43,91),info,20,UI.WHITE)
+	var timer := "%d LEFT" % (Goal.LANES.size()-g.next) if g.mode==Goal.RUSH else "%.1f s" % maxf(0,Goal.LIMIT[g.mode]-race.seconds)
+	_text(Vector2(272,54),timer,17,UI.WHITE)
+	draw_rect(Rect2(43,109,312,6),Color("#425165"))
+	draw_rect(Rect2(43,109,312*minf(1,g.value/Goal.TARGET[g.mode]),6),tint)
+	if g.flash>0 and not race.finished:
+		_text(Vector2(43,163),g.feedback,19,UI.WHITE)

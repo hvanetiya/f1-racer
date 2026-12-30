@@ -1,12 +1,30 @@
 # Formula Sprint
 
 Open `project.godot` in Godot 4.3 and run the project. The landscape Android
-game starts in `launcher.tscn`. Select a circuit, 1–10 laps, difficulty and
-graphics quality. You start third in a field of six. Wait for all five red
+game starts in `launcher.tscn`. Choose a livery and tap **Choose mode**.
+In Grand Prix you start third in a field of six. Wait for all five red
 lights to go out and listen for the high tone before touching gas. An early
 tap or hold limits engine power for the first 1.6 seconds. Braking is safe.
 
-## Race setup
+## Modes
+
+- **Grand Prix** keeps the seven circuits, race rules, tyre strategy and rivals.
+- **Speed Hunt** gives you 35 seconds at Monza to accumulate eight seconds
+  at 230 km/h or faster on the track. Only time at speed counts towards the goal.
+- **Clean Run** gives you 48 seconds at Spa to drive 1,600 consecutive metres
+  on the track. Going wide resets your distance while the clock keeps running.
+- **Neon Rush** runs a full 4.8 km lap of Volt City. The car accelerates
+  automatically and follows the bends. Tilt to pick a lane, or hold either
+  half of the screen to move that way. Release and level the phone to centre
+  the car. The three bars show the next gate lane. Aim for at least 12 of 20
+  gold gates. Each hit earns 100 points times your streak up to 5×. Missing
+  a gate resets the multiplier. The high-speed glow is purely visual.
+
+The three solo modes have fixed dry conditions, soft tyres and unlimited
+retries. They save your fastest successful times or highest Neon Rush score
+in `user://challenges.cfg` separately from race records and tyre reserves.
+
+## Grand Prix setup
 
 1. **Paddock** shows your car in a 3D service bay. Tap a colour to preview
    the livery. Open the driving aids or graphics settings here.

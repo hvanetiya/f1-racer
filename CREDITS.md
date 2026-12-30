@@ -43,3 +43,5 @@ The FS mark, launcher icon and paddock scene were designed for Formula Sprint.
 [Barlow Condensed Bold Italic](https://github.com/google/fonts/tree/main/ofl/barlowcondensed)
 are copyright 2017 The Barlow Project Authors. Both are bundled under the SIL
 Open Font License 1.1 with the complete notices in `branding/`.
+
+Volt City, its skyline, gate geometry and speed glow are original procedural work for Formula Sprint.

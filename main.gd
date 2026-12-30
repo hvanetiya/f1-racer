@@ -22,6 +22,8 @@ const Weekend = preload("res://weekend.gd")
 const Rain = preload("res://rain.gd")
 var weekend: Weekend
 var rain: Rain
+var glow: ShaderMaterial
+const Goal = preload("res://challenge.gd")
 var _last_frame := 0
 var _previous_cap := 60
 var _applied_detail := 0
@@ -50,6 +52,15 @@ func _ready() -> void:
 		_apply_graphics()
 		if circuit.high_quality:
 			chase.install_edges($HUD)
+		if race.goal.mode == Goal.RUSH:
+			glow = ShaderMaterial.new()
+			glow.shader = preload("res://rush_glow.gdshader")
+			var effect := ColorRect.new()
+			effect.material = glow
+			effect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			$HUD.add_child(effect)
+			$HUD.move_child(effect, chase._edges.size())
+			effect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		add_child(race)
 		race.setup(circuit.route, car, circuit.line)
 		timing.setup(circuit.route, race)
@@ -104,7 +115,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _restart() -> void:
-	if weekend and not weekend.ready():
+	if weekend and race.goal.mode == Goal.GP and not weekend.ready():
 		exit_requested.emit()
 		return
 	_set_paused(false)
@@ -135,7 +146,7 @@ func _physics_process(delta: float) -> void:
 			if race.tick_grid(delta, gas > 0):
 				circuit.set_lights(race.lights)
 				if race.countdown == 0:
-					if weekend and not weekend.consume(int(Time.get_unix_time_from_system())):
+					if weekend and race.goal.mode == Goal.GP and not weekend.consume(int(Time.get_unix_time_from_system())):
 						exit_requested.emit()
 						return
 					sound.go.play()
@@ -151,7 +162,11 @@ func _physics_process(delta: float) -> void:
 		steering += 1.0
 	var brake := maxf(controls.get_brake_input(), float(Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S)))
 	var pedals := Vector2(gas, brake)
-	if circuit is CircuitTrack:
+	if circuit is CircuitTrack and race.goal.mode == Goal.RUSH:
+		var touch := controls.get_throttle_input()-controls.get_brake_input()
+		steering = race.rush_steer(touch if touch != 0 else steering,delta)
+		pedals = Vector2(1,0)
+	elif circuit is CircuitTrack:
 		steering = race.steering(steering, delta)
 		pedals = race.pedals(gas, brake)
 		pedals.x *= race.launch_power()
@@ -165,9 +180,12 @@ func _physics_process(delta: float) -> void:
 			_process(0)
 			_set_paused(true)
 			return
-		timing.advance(circuit.distance, delta)
-		if timing.lap > race.laps:
-			race.finish()
+		if race.goal.mode == Goal.GP:
+			timing.advance(circuit.distance, delta)
+			if timing.lap > race.laps:
+				race.finish()
+		else:
+			timing.queue_redraw()
 	sound.mix(car, delta, true)
 
 
@@ -191,6 +209,12 @@ func _process(delta: float) -> void:
 	car.present(alpha)
 	if circuit is CircuitTrack:
 		chase.follow(camera, car, circuit.route, circuit.distance, delta)
+		if glow:
+			var screen := get_viewport().get_visible_rect().size
+			glow.set_shader_parameter("power",smoothstep(52,86,car.velocity.length()))
+			for side in [-1,1]:
+				var tail := car.model.to_global(Vector3(side*0.68,0.22,2.1))
+				glow.set_shader_parameter("left_tail" if side<0 else "right_tail",camera.unproject_position(tail)/screen)
 		if rain:
 			rain.advance(delta, car.velocity.length(), graphics.detail)
 	else:
@@ -224,6 +248,9 @@ func _apply_graphics() -> void:
 
 
 func _daylight(track: int) -> void:
+	var city := track == CircuitTrack.Route.CITY
+	if city:
+		track = 3
 	var sun: DirectionalLight3D = $Sun
 	sun.rotation_degrees = Vector3([-39, -54, -45, -31, -38, -29, -24][track], 51, 0)
 	sun.light_energy = 1.34
@@ -273,4 +300,13 @@ func _daylight(track: int) -> void:
 				sun.rotation_degrees.x = -62
 				sky.set_shader_parameter("horizon", Color("#ffdfbf"))
 				sky.set_shader_parameter("overcast", -0.35)
+	if city:
+		sky.set_shader_parameter("horizon",Color("#ff7791"))
+		sky.set_shader_parameter("zenith",Color("#291551"))
+		sky.set_shader_parameter("overcast",-0.95)
+		sun.light_color = Color("#ffb2d2")
+		sun.light_energy = 0.75
+		env.fog_light_color = Color("#793776")
+		env.ambient_light_color = Color("#a9baff")
+		env.ambient_light_energy = 0.64
 	env.sky.sky_material = sky

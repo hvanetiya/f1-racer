@@ -10,9 +10,11 @@ const BORDER := Color("#303c4e")
 const COUNTRIES := ["ITALY", "MEXICO", "BRAZIL", "UNITED STATES", "JAPAN", "AUSTRIA", "BELGIUM"]
 
 var garage := preload("res://garage.gd").new()
-enum { PADDOCK, EVENT, GRID, LOADING }
+const Goal = preload("res://challenge.gd")
+var mode := Goal.GP
+enum { PADDOCK, MODES, EVENT, GRID, LOADING }
 var page := PADDOCK
-var _groups := [[], [], []]
+var _groups := [[], [], [], []]
 var _paints: Array[Button] = []
 var _tyres: Array[Button] = []
 var _fade := GradientTexture1D.new()
@@ -61,12 +63,15 @@ func _ready() -> void:
 	panel.applied.connect(_summary)
 	add_child(panel)
 	_summary()
-	_button(PADDOCK,"SELECT CIRCUIT     ›",Rect2(870,614,360,68),_page.bind(EVENT),21).highlight(true)
+	_button(PADDOCK,"CHOOSE MODE     ›",Rect2(870,614,360,68),_page.bind(MODES),21).highlight(true)
+	for i in 4:
+		_button(MODES,"SET UP    ›" if i==0 else "PLAY    ›",Rect2(1020,147+i*111,193,64),_choose.bind(i),20).highlight(i==Goal.RUSH)
+	_button(MODES,"‹    PADDOCK",Rect2(50,614,220,68),back)
 	_button(EVENT,"−",Rect2(780,290,72,57),_adjust.bind(-1),28)
 	_button(EVENT,"+",Rect2(1136,290,72,57),_adjust.bind(1),26)
 	for i in 3:
 		_levels.append(_button(EVENT,["Easy","Normal","Hard"][i],Rect2(780+i*146,428,136,56),_level.bind(i)))
-	_button(EVENT,"‹    PADDOCK",Rect2(50,614,220,68),back)
+	_button(EVENT,"‹    MODES",Rect2(50,614,220,68),back)
 	_button(EVENT,"TYRE STRATEGY     ›",Rect2(870,614,360,68),_page.bind(GRID),21).highlight(true)
 	for i in 4:
 		_tyres.append(_button(GRID,garage.config.TYRES[i],Rect2(590,202+93*i,150,66),_tyre.bind(i),22))
@@ -163,8 +168,16 @@ func _refresh_tyres() -> void:
 	queue_redraw()
 
 
+func _choose(index: int) -> void:
+	mode = index
+	if mode == Goal.GP:
+		_page(EVENT)
+	else:
+		_start()
+
+
 func _start() -> void:
-	if loading or not garage.config.ready():
+	if loading or (mode == Goal.GP and not garage.config.ready()):
 		return
 	loading = true
 	garage.config.save()
@@ -176,6 +189,9 @@ func _start() -> void:
 
 func reset_loading() -> void:
 	loading = false
+	if mode != Goal.GP:
+		_page(MODES)
+		return
 	garage.config.predict(selected,true)
 	_page(EVENT if garage.config.ready() else GRID)
 
@@ -191,15 +207,15 @@ func _draw() -> void:
 		draw_texture_rect(UI.LOGO,Rect2(532,196,216,108),false)
 		_text(462,378,"FORMULA SPRINT",54)
 		draw_rect(Rect2(415,420,450,4),UI.ACCENT)
-		draw_string(UI.BODY,Vector2(290,475),"PREPARING GRID     /     "+COUNTRIES[selected]+"     /     "+cfg.WEATHER[cfg.forecast].to_upper(),HORIZONTAL_ALIGNMENT_CENTER,700,19,UI.WHITE)
+		draw_string(UI.BODY,Vector2(290,475),("PREPARING GRID     /     "+COUNTRIES[selected]+"     /     "+cfg.WEATHER[cfg.forecast].to_upper()) if mode == Goal.GP else Goal.TITLES[mode].to_upper()+"    /    "+Goal.VENUES[mode],HORIZONTAL_ALIGNMENT_CENTER,700,19,UI.WHITE)
 		return
 	draw_texture_rect(UI.LOGO,Rect2(48,30,92,46),false)
 	_text(157,67,"FORMULA SPRINT",34)
-	for i in 3:
-		var x := 635 + 205*i
-		_text(x,62,["01    PADDOCK","02    CIRCUIT","03    STRATEGY"][i],18,UI.WHITE if page==i else MUTED)
-		draw_rect(Rect2(x,94,184,3),UI.ACCENT if page==i else BORDER)
-	draw_line(Vector2(50,96),Vector2(602,96),BORDER,2)
+	for i in 4:
+		var x := 495 + 188*i
+		_text(x,62,["01    PADDOCK","02    MODES","03    CIRCUIT","04    STRATEGY"][i],18,UI.WHITE if page==i else MUTED)
+		draw_rect(Rect2(x,94,166,3),UI.ACCENT if page==i else BORDER)
+	draw_line(Vector2(50,96),Vector2(462,96),BORDER,2)
 	if page == PADDOCK:
 		if DisplayServer.get_name() != "headless":
 			draw_texture_rect(garage.get_texture(),Rect2(435,112,845,480),false)
@@ -208,6 +224,16 @@ func _draw() -> void:
 		_text(46,265,"RACE DAY",88)
 		_text(51,340,"LIVERY     /     "+cfg.COLOURS[cfg.paint].to_upper(),19)
 		_text(50,655,"Tilt to steer     /     Right for gas     /     Left to brake",18,MUTED)
+	elif page == MODES:
+		for i in 4:
+			var y := 128+i*111
+			var tint: Color = [UI.ACCENT,Color("#ffd450"),Color("#53e5af"),Color("#50e6ff")][i]
+			draw_rect(Rect2(50,y,1180,101),Color("#192132") if i!=3 else Color("#221936"))
+			draw_rect(Rect2(50,y,6,101),tint)
+			_text(78,y+46,Goal.TITLES[i].to_upper(),35)
+			_text(80,y+78,Goal.VENUES[i],16,tint)
+			_text(340,y+57,Goal.TASKS[i],19)
+		_text(323,655,"Solo challenges include soft tyres and unlimited retries.",18,MUTED)
 	elif page == EVENT:
 		var country: String = COUNTRIES[selected]
 		for i in 3:

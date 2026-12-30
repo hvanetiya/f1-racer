@@ -8,6 +8,7 @@ const LINE := Vector2(0, 300)
 const CELL := 48.0
 const SPIELBERG := 5
 const SPA := 6
+const CITY := 7
 # Spa in race direction. La Source, the Eau Rouge compression, Raidillon,
 # Kemmel, Les Combes, Bruxelles, Pouhon, Stavelot and the Bus Stop.
 const SPA_PROFILE := [
@@ -67,13 +68,27 @@ var _cells := {}
 
 func _init(selection := 0) -> void:
 	id = selection
-	title = Data.NAMES[id]
-	key_name = Data.IDS[id]
-	length = Data.LENGTHS[id]
+	if id == CITY:
+		title = "Volt City"
+		key_name = "volt_city"
+		length = 4800.0
+	else:
+		title = Data.NAMES[id]
+		key_name = Data.IDS[id]
+		length = Data.LENGTHS[id]
 	count = roundi(length / 3)
 	step = length / count
 	_path.bake_interval = 0.5
-	if id == 0:
+	if id == CITY:
+		# Integrate a smooth heading wave. Opposite halves cancel exactly.
+		var p := LINE
+		for i in count:
+			_path.add_point(p)
+			var t := TAU * (i+0.5) / count
+			var angle := t - 0.58*sin(2*t) + 0.16*sin(6*t)
+			p += Vector2(sin(angle),-cos(angle))*step
+		_path.add_point(LINE)
+	elif id == 0:
 		_monza()
 	else:
 		var points: Array = Data.POINTS[id]
@@ -174,7 +189,10 @@ func _sample() -> void:
 		var tangent := (center[(i + 1) % count] - center[i - 1]).normalized()
 		right.append(Vector2(-tangent.y, tangent.x))
 		altitude.append(_elevation(i * step))
-		if id == 0:
+		if id == CITY:
+			gravel.append(0)
+			rail.append(Vector2(7.5,7.5))
+		elif id == 0:
 			_set_runoff(i * step)
 		else:
 			_corner(i)
@@ -204,6 +222,9 @@ func height(metres: float) -> float:
 
 
 func _elevation(metres: float) -> float:
+	if id == CITY:
+		var t := TAU * metres / length
+		return 10.0*(1.0-cos(3*t)) + 3.0*(1.0-cos(7*t))
 	if id == SPIELBERG or id == SPA:
 		var profile := SPA_PROFILE if id == SPA else PROFILE
 		for i in range(1, profile.size()):

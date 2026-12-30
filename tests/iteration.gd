@@ -42,7 +42,9 @@ func _run() -> void:
 	await process_frame
 	_tap(Vector2(290,390))
 	_tap(Vector2(1090,643))
-	_check(app.setup.page == app.setup.EVENT, "Paddock to circuit")
+	_check(app.setup.page == app.setup.MODES, "Mode picker")
+	_tap(Vector2(1100,175))
+	_check(app.setup.page == app.setup.EVENT, "Grand Prix to circuit")
 	_tap(Vector2(1090,643))
 	_check(app.setup.page == app.setup.GRID, "Pre-race strategy")
 	_tap(Vector2(651,514))
@@ -69,6 +71,7 @@ func _run() -> void:
 	_check(app.game == null and app.setup.page == app.setup.GRID, "Empty tyre sends restart to garage")
 	await process_frame # Let the previous race HUD leave the input tree.
 	_tap(Vector2(650,418))
+	_tap(Vector2(140,643))
 	_tap(Vector2(140,643))
 	_tap(Vector2(140,643))
 	_check(weekend.tyre == 2 and app.setup.page == app.setup.PADDOCK, "Switch to available compound")
@@ -177,6 +180,7 @@ func _run() -> void:
 		app._return_to_menu()
 		_check(Engine.max_fps == previous_cap, "Frame cap restored")
 		await process_frame
+	await _test_modes(app)
 	for i in 25:
 		await process_frame
 	print("Iteration smoke test ", "FAILED" if failed else "passed")
@@ -654,3 +658,59 @@ func _test_spielberg(game) -> void:
 	race.speed_assist = saved.z
 	game._restart()
 	_check(is_equal_approx(game.camera.fov, Car.CAMERA_FOV) and not game.chase._edges[0].visible, "Reset chase")
+
+func _test_modes(app) -> void:
+	var cfg = app.setup.garage.config
+	var saved = cfg._full_at.duplicate()
+	var goal := preload("res://challenge.gd").new()
+	goal.save_path = ""
+	goal.mode = goal.RUSH
+	goal.update(DT,4,210,70,0,true,4800)
+	goal.update(DT,8,440,80,-3,true,4800)
+	goal.update(DT,12,670,80,3,true,4800)
+	_check(goal.combo == 0 and goal.score==300 and goal.value==2,"Miss breaks combo")
+	goal.reset()
+	goal.mode = goal.CLEAN
+	goal.update(DT,1,240,61,0,true,7004)
+	goal.update(DT,2,250,61,8,false,7004)
+	_check(goal.value==0,"Clean run resets on cut")
+	_check(goal.update(DT,48,270,5,0,true,7004) and not goal.success,"Timeout")
+	app.setup.panel._select(0,1)
+	for mode in [3,1,2]:
+		app.setup._page(app.setup.MODES)
+		_tap(Vector2(1100,175+111*mode))
+		for i in 3:
+			await process_frame
+		var game = app.game
+		game.set_physics_process(false)
+		game._restart()
+		var race: Race = game.race
+		goal = race.goal
+		_check(race.rivals.is_empty() and goal.mode==mode,"Solo mode")
+		race.assist = 1
+		race.brake_assist = 2
+		race.speed_assist = 1
+		var max_lane := 0.0
+		for tick in 5200:
+			if mode==goal.RUSH:
+				var lane: int = goal.LANES[goal.next] if goal.next<20 else 0
+				game.controls.active_touches.clear()
+				if lane:
+					game.controls.active_touches[0] = "throttle" if lane>0 else "brake"
+			elif tick==260:
+				game.controls.active_touches[0] = "throttle"
+			game._physics_process(DT)
+			max_lane = maxf(max_lane,absf(race._lane))
+			if mode==goal.RUSH and race.seconds>0:
+				_check(game.car.brake_input==0 and game.car.throttle_input==1,"Uninterrupted full throttle")
+			if race.finished:
+				break
+		print(goal.TITLES[mode]," time ",race.seconds," score ",goal.score," value ",goal.value," peak lane ",max_lane," metres ",race.progress)
+		_check(goal.success and race.finished and not race.retired,"Playable "+goal.TITLES[mode])
+		if mode==goal.RUSH:
+			_check(goal.next==20 and goal.value==20 and max_lane<6 and race.progress>=4800,"Perfect gate run")
+		game._restart()
+		_check(goal.value==0 and goal.next==0 and not race.finished,"Challenge retry")
+		app._return_to_menu()
+		await process_frame
+	_check(cfg._full_at==saved,"Solo attempts leave tyres untouched")
