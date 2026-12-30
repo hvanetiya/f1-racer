@@ -41,7 +41,7 @@ Each of the four missions has five levels. Bronze unlocks the next challenge. Me
 Use standard Godot **4.3 stable** with the Mobile renderer. Import `project.godot` and press F5. The paddock opens first. Use the mouse in menus and WASD or arrow keys to drive on desktop. Press P or Escape to pause. No game server, account or external asset download is required.
 
 ```sh
-godot --headless --editor --path . --quit
+godot --headless --path . --import
 godot --headless --path . --script tests/passing.gd
 godot --headless --path . --script tests/iteration.gd
 ```

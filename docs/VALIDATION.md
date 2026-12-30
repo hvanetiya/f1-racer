@@ -41,3 +41,7 @@ The [silent demo](demo.mp4) was captured from desktop Godot's Mobile renderer on
 The sandbox reported a root-certificate-store error on headless startup. The offline assertions completed. Known dummy-renderer null mesh messages were filtered from the console summary. A separate temporary camera capture harness reported resources still referenced on exit. The overhead run printed 0.66993 and 2.84898 m, consistent with the standalone test. The capture harness is outside the game.
 
 No sustained Android FPS, battery, thermal, sensor or user-study figures are reported. The project owner played earlier Android builds. A fresh tagged APK still needs an install and smoke run. For a manual check, calibrate neutral, start Apex, pass a gate, pause and restart, then try a six-car Rush race. Check save persistence after reopening the game.
+
+## Fresh archive check
+
+A first-run check on Windows exposed incomplete imports after an immediate editor quit. The launcher could exit with status zero while the SVG and WAV dependencies were missing. The competition workflow now uses Godot's dedicated import mode. Reproduce by extracting the source into a new directory, running the import command in the README, then running the game. Check the console for resource or script errors as well as the exit status.

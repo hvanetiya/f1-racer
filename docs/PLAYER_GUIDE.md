@@ -220,7 +220,7 @@ Actual sustained FPS depends on the phone, display mode and temperature.
 Run these commands from the project root with Godot 4.3 on the PATH.
 
 ```sh
-godot --headless --editor --path . --quit
+godot --headless --path . --import
 godot --headless --path . --script tests/iteration.gd
 ```
 

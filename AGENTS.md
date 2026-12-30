@@ -26,7 +26,7 @@ Never use a render frame as a physics step. Share generated meshes and materials
 From the repository root with the Godot 4.3 console executable on PATH, run each command separately and inspect its result.
 
 ```sh
-godot --headless --editor --path . --quit
+godot --headless --path . --import
 godot --headless --path . --script tests/passing.gd
 godot --headless --path . --script tests/iteration.gd
 git diff --check
