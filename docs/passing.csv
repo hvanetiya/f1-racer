@@ -1,0 +1,17 @@
+assist,tilt_deg,target,min_separation_m,peak_offset_m,final_lead_m,clear
+light,5,fixed,1.104,1.268,24.616,false
+light,5,live,1.273,1.614,24.686,false
+light,7,fixed,1.894,2.180,24.319,false
+light,7,live,2.182,2.754,24.471,false
+light,9,fixed,2.720,3.112,23.949,true
+light,9,live,3.095,3.846,24.206,true
+light,11,fixed,3.478,4.043,23.512,true
+light,11,live,4.013,4.693,23.804,true
+strong,5,fixed,0.259,0.907,24.582,false
+strong,5,live,1.086,1.158,24.691,false
+strong,7,fixed,0.503,1.683,24.183,false
+strong,7,live,1.975,2.106,24.449,false
+strong,9,fixed,0.670,2.450,23.692,false
+strong,9,live,2.849,3.045,24.163,true
+strong,11,fixed,0.894,3.186,23.129,false
+strong,11,live,3.702,3.957,23.840,true
