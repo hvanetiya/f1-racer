@@ -1,18 +1,22 @@
 # Formula Sprint
 
-**An offline Android racing game for people who want help through a corner and control over a pass.**
+**A lightweight offline racing simulator for Android, built around a small asset budget and adaptive graphics.**
 
 ![A navy single-seater approaches a rival on the banked Cape Ridge circuit](docs/rush.png)
 
 [38-second demo](docs/demo.mp4) · [Player guide](docs/PLAYER_GUIDE.md) · [Passing experiment](docs/PASSING.md) · [Codex evidence](docs/EVIDENCE.md) · [Credits](CREDITS.md)
 
-## The problem
+## How much racing can fit on a phone?
 
-On a phone, a small tilt has to communicate both “help me through this bend” and “let me move off the line”. During testing, steering assistance kept pulling the car back behind a slower rival. Turning help off made overtaking easier but put the whole burden of cornering back on the player.
+A player with limited storage should be able to install one game, go offline and drive a full race. Formula Sprint builds cars and track scenery from code, shares meshes across the grid and adapts the rendering workload as frame times change. The player still gets tyre grip limits, weight transfer under braking, slipstreaming, eight gears and weather-dependent strategy.
 
-Formula Sprint eases the pull toward the racing line during a lane change or close pass. Players can tune tilt, steering, braking, speed control and visual guidance independently. The same player can practise one skill in a short session, then race a full grid with fewer aids.
+**528,653 bytes** cover the seven audio clips, two fonts and four interface or launcher graphics in the tagged source. The car bodies, circuit meshes and roadside objects are generated in Godot. The Android package also contains the engine, code and imported resources. [See exactly what was counted](docs/RESOURCES.md).
 
-In [a repeatable 9° tilt test](docs/PASSING.md), Strong assistance with a fixed target left **0.67 m** between the car centres during overlap. The live controller left **2.85 m**. The test requires more than 2.35 m. Smaller tilts still failed. These are simulated distances on a straight, not human playtest statistics.
+The game keeps physics at 60 ticks per second while rendering can scale down for a slower device. In a controlled test, simulated slow frames triggered lower 3D resolution before scene detail fell. Sustained Android FPS and installed size still need device measurements.
+
+### Making the same simulation approachable
+
+Players can adjust tilt, steering, braking and speed assistance independently. A phone tester reported that the first steering aid pulled them behind slower rivals. The revised controller leaves room for a pass. In a [scripted 9° steering comparison](docs/PASSING.md), minimum lateral separation increased from 0.67 m with a fixed target to 2.85 m with the live controller.
 
 ## Try it in two minutes
 

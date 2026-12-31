@@ -1,5 +1,9 @@
 # Design and engineering notes
 
+## Storage and rendering budgets
+
+Formula Sprint builds an offline race from route coordinates, mathematical surfaces and shared car geometry. This trades some start-up work and runtime memory for fewer files to download. The graphics controller adjusts the 3D workload separately from the car simulation. [Resource measurements](RESOURCES.md) record the source asset budget and the limits of our tests.
+
 ## A small racing game with room to learn
 
 The initial request was simple. Make a phone feel like a steering wheel without filling the screen with buttons. Testing raised two more questions. Can a beginner get help without losing control of a pass? Can a player who knows little about motorsport understand what to improve on a second attempt?

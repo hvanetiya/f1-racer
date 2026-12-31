@@ -1,6 +1,6 @@
 # Formula Sprint · Codex evidence index
 
-The project began with a flat test track. Its direction changed when phone tests exposed steering that fought overtakes and missions that could be completed before the first meaningful corner. This index connects those decisions to code. It was written at submission time. The private evidence pack contains the timestamped conversation and usage records.
+The central engineering question is how to deliver a complete offline race within a small mobile asset budget. Start with the [resource measurements](RESOURCES.md), then inspect the adaptive graphics controller in commit `785e249`. The project began with a flat test track. Its direction changed when phone tests exposed steering that fought overtakes and missions that could be completed before the first meaningful corner. This index connects those decisions to code. It was written at submission time. The private evidence pack contains the timestamped conversation and usage records.
 
 ## Eight stages of the work
 
