@@ -10,7 +10,7 @@
 
 A player with limited storage should be able to install one game, go offline and drive a full race. Formula Sprint builds cars and track scenery from code, shares meshes across the grid and adapts the rendering workload as frame times change. The player still gets tyre grip limits, weight transfer under braking, slipstreaming, eight gears and weather-dependent strategy.
 
-**528,653 bytes** cover the seven audio clips, two fonts and four interface or launcher graphics in the tagged source. The car bodies, circuit meshes and roadside objects are generated in Godot. The Android package also contains the engine, code and imported resources. [See exactly what was counted](docs/RESOURCES.md).
+**528,653 bytes** cover the seven audio clips, two fonts and four interface or launcher graphics in the tagged source. The car bodies, circuit meshes and roadside objects are generated in Godot. The verified Android ARM64 debug APK for gfg-v1.0.1 is **24.82 MB** (24,817,210 bytes), including the engine, code and imported resources. [See exactly what was counted](docs/RESOURCES.md).
 
 The game keeps physics at 60 ticks per second while rendering can scale down for a slower device. In a controlled test, simulated slow frames triggered lower 3D resolution before scene detail fell. Sustained Android FPS and installed size still need device measurements.
 
@@ -54,7 +54,7 @@ The first test prints a comparison table. The second should end with `Iteration 
 
 ## Build and inspect
 
-The [Android workflow](.github/workflows/android-debug.yml) exports the `Android Debug` preset on `main`. Competition tags also package the APK, demo and checksums as release assets. The display name is Formula Sprint. The older internal project and package names keep existing saves readable.
+The [Android workflow](.github/workflows/android-debug.yml) exports the `Android Debug` preset on `main`. Competition tags also package the APK, Godot project ZIP and checksums as release assets. The display name is Formula Sprint. The older internal project and package names keep existing saves readable.
 
 [Architecture and trade-offs](docs/DESIGN.md) · [Validation record](docs/VALIDATION.md) · [Asset licences](CREDITS.md)
 

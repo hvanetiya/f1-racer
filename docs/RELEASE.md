@@ -1,4 +1,4 @@
-Formula Sprint is an offline, landscape racing game made in Godot 4.3. Choose **Formula-Sprint-arm64.apk** for Android or **Formula-Sprint-demo.mp4** for the 38-second walkthrough. On desktop extract **Formula-Sprint-Godot.zip**, import project.godot into Godot 4.3 stable and press F5. Use WASD or arrows to drive.
+Formula Sprint is an offline, landscape racing game made in Godot 4.3. Choose **Formula-Sprint-arm64.apk** for Android. On desktop extract **Formula-Sprint-Godot.zip**, import project.godot into Godot 4.3 stable and press F5. Use WASD or arrows to drive.
 
 This is a signed debug build for ARM64 devices with compatible Mobile renderer support. It is intended for evaluation. The Android package ID is `com.hvanetiya.f1racer`. A conflicting signature may block installation over an older build. Uninstalling clears local saves.
 
